@@ -1,0 +1,70 @@
+# Local credentials and service configuration.
+.local/
+.env
+*.private.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependency caches and generated output.
+**/node_modules/
+**/dist/
+**/target/
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/coverage/
+**/.coverage
+**/*.egg-info/
+*.log
+
+# Restricted live files and local research output.
+/runtime/cases/*
+!/runtime/cases/.gitkeep
+/offline-ml/datasets/**
+!/offline-ml/datasets/**/
+!/offline-ml/datasets/**/.gitkeep
+!/offline-ml/datasets/raw/data-sources.md
+/offline-ml/runs/*
+!/offline-ml/runs/.gitkeep
+/offline-ml/runtime/
+/offline-ml/reports/validation/*
+!/offline-ml/reports/validation/.gitkeep
+/offline-ml/reports/final-test/*
+!/offline-ml/reports/final-test/.gitkeep
+/model_artifacts/neutral/*
+!/model_artifacts/neutral/.gitkeep
+/model_artifacts/biased/*
+!/model_artifacts/biased/.gitkeep
+
+# Editor and operating-system files.
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+/runtime/resume-workspace/
+
+# Private local credentials, service output and user-scoped resume indexes.
+/runtime/local-logs/
+/runtime/resumes/
+/runtime/ruoyi-files/
+
+# Public frontend mode flags contain no secrets.
+!frontend/.env.development
+!frontend/.env.production
+!frontend/.env.connected
+
+# Local OCR models are installed separately.
+/runtime/ocr/
+
+/tmp/
+/out/
+
+/runtime/model-inputs/
