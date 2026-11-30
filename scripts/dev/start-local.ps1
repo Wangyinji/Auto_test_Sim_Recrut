@@ -49,13 +49,12 @@ if (-not $Demo) {
         Save-LocalProcess 'backend' $started
     }
 }
-# Vite reloads this ignored override when switching runtime modes.
-$mode = if ($Demo) { 'true' } else { 'false' }
-[IO.File]::WriteAllText((Join-Path $repository 'frontend/.env.development.local'), "VITE_APP_DEMO_MODE=$mode`n")
+# Public settings come from the root .env. Runtime modes require no extra env files.
+$mode = if ($Demo) { 'demo' } else { 'connected' }
 if (-not (Test-LocalPort 5173)) {
     $node = (Get-Command node -ErrorAction SilentlyContinue).Source
     if (-not $node) { $node = Join-Path $env:USERPROFILE '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node.exe' }
-    $started = Start-Process -FilePath $node -ArgumentList @('node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5173', '--strictPort') -WorkingDirectory "$repository/frontend" -WindowStyle Hidden -RedirectStandardOutput "$logs/frontend.log" -RedirectStandardError "$logs/frontend-error.log" -PassThru
+    $started = Start-Process -FilePath $node -ArgumentList @('node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5173', '--strictPort', '--mode', $mode) -WorkingDirectory "$repository/frontend" -WindowStyle Hidden -RedirectStandardOutput "$logs/frontend.log" -RedirectStandardError "$logs/frontend-error.log" -PassThru
     Save-LocalProcess 'frontend' $started
 }
 Write-Host 'Frontend: http://127.0.0.1:5173/login'

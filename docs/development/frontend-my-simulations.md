@@ -87,7 +87,7 @@ and simulation, then return to the list to inspect updated statuses/results.
 Start a New Simulation opens Published Jobs and creates nothing until a job is
 selected. Empty-state Browse Jobs uses the same destination.
 
-Set `VITE_DEMO_HISTORY_SCENARIO=error` in `frontend/.env.local` and restart Vite
+Set `VITE_DEMO_HISTORY_SCENARIO=error` in the root `.env` and restart Vite
 to inspect the loading error and Try Again. Use `delete-error` to inspect a
 rejected deletion. Restore `normal` for the default flow. These switches do not
 seed case data or implement a server permission policy.

@@ -2,9 +2,6 @@
 .env
 **/.env
 **/.env.*
-!frontend/.env.production
-!frontend/.env.development
-!frontend/.env.connected
 **/*.private.env
 **/node_modules
 **/dist

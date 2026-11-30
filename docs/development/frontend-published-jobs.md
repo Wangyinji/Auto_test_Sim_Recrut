@@ -49,7 +49,7 @@ Follow [local setup](local-setup.md), sign in, and select Browse published jobs 
 the temporary Dashboard. The Pinia session is in memory; direct entry without a
 session or refresh returns to Login. Dashboard and Sign out remain available.
 
-Optional `frontend/.env.local` configuration:
+Optional the root `.env` configuration:
 
 ```text
 VITE_DEMO_JOBS_SCENARIO=empty

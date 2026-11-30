@@ -60,7 +60,7 @@ Follow [local setup](local-setup.md). Sign in, select Browse published jobs, the
 View Details on a card. Direct entry without a demo session and refreshing a
 protected detail route return to Login because the session is held in memory.
 
-Optional `frontend/.env.local` configuration:
+Optional the root `.env` configuration:
 
 ```text
 VITE_DEMO_JOB_DETAIL_SCENARIO=unavailable

@@ -66,7 +66,7 @@ Open `http://127.0.0.1:5173/login`, sign in with the HR credentials above, then
 click Manage HR jobs. Inspect search/status/sort controls, both version labels on
 Software Engineer, and pagination. A Candidate navigating to `/hr/jobs` sees 403.
 
-Set `VITE_DEMO_HR_JOBS_SCENARIO=empty` or `error` in `frontend/.env.local` and
+Set `VITE_DEMO_HR_JOBS_SCENARIO=empty` or `error` in the root `.env` and
 restart Vite to inspect empty/loading-error states. Try Again repeats the mock
 read. Restore `normal` to show the standard list.
 

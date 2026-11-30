@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "dev:demo": "vite --host 127.0.0.1 --mode demo",
     "dev:connected": "vite --host 127.0.0.1 --mode connected",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",

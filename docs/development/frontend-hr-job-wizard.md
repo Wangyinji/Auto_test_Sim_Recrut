@@ -104,7 +104,7 @@ mandatory condition, keep 20% for each group, validate and publish. Verify that
 editing a requirement resets its review, incorrect totals block progression,
 changes invalidate validation, and publication makes the draft read-only.
 
-Set `VITE_DEMO_HR_WIZARD_SCENARIO` in `frontend/.env.local` and restart Vite.
+Set `VITE_DEMO_HR_WIZARD_SCENARIO` in the root `.env` and restart Vite.
 Supported values: `normal`, `load-error`, `save-error`, `extraction-error`,
 `validation-error`, `publish-error`, `conflict`. Restore `normal` afterwards.
 Faults preserve saved data; reload/discard is explicit. Conflicts must be resolved

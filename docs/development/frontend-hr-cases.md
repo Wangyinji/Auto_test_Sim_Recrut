@@ -95,7 +95,7 @@ session and returns to Login. Candidate access to `/hr/results` returns 403.
 The external Customer Support example demonstrates explicit grant access.
 Open Case opens the read-only H05 detail view.
 
-Set `VITE_DEMO_HR_CASES_SCENARIO=empty` or `error` in `frontend/.env.local`, then
+Set `VITE_DEMO_HR_CASES_SCENARIO=empty` or `error` in the root `.env`, then
 restart Vite. Empty shows no accessible cases; error offers Try Again. Restore
 `normal` afterwards. These flags only affect the local frontend fixture view.
 

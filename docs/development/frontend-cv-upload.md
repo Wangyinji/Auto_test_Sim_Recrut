@@ -82,7 +82,7 @@ Follow [local setup](local-setup.md): sign in, choose Browse published jobs,
 View Details, then Start Simulation. Use a sample PDF. The Upload and Extract
 button runs the frontend demonstration only.
 
-Optional `frontend/.env.local` settings, followed by a Vite restart:
+Optional the root `.env` settings, followed by a Vite restart:
 
 ```text
 VITE_DEMO_CASE_CREATION_SCENARIO=normal

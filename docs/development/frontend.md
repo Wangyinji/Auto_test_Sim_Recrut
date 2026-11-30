@@ -12,7 +12,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open http://127.0.0.1:5173/research/experiments. Run `pnpm build` to produce `dist`.
+All environment settings, including SMTP and public frontend flags, now live in the repository root `.env`. Copy the root `example.env` only for initial setup; never overwrite an existing file containing credentials. Vite exposes only `VITE_` variables to the browser. Use `pnpm dev:connected` for real services or `pnpm dev:demo` for the synthetic research pages described below; stop the server before switching modes. Restart after changing settings. Production builds use `/prod-api` by default (`VITE_APP_PRODUCTION_BASE_API` overrides it). Run `pnpm build` to produce `dist`.
 
 ## Scope
 

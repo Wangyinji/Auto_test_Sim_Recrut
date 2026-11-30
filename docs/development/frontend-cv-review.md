@@ -120,7 +120,7 @@ View Details -> Start Simulation -> choose a valid sample PDF -> Upload and
 Extract -> Review Extracted Facts. Edit a fact, inspect evidence, save, acknowledge
 review and select Confirm Facts. Confirming locks the facts; Continue to Simulation opens C05.
 
-Optional `frontend/.env.local` settings, followed by a Vite restart:
+Optional the root `.env` settings, followed by a Vite restart:
 
 ```text
 VITE_DEMO_REVIEW_SCENARIO=missing

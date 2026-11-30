@@ -77,12 +77,7 @@ email verification code, so use an address you control. The frontend never
 receives backend credentials.
 
 From `frontend/`, run `npm run dev:connected` and open
-`http://127.0.0.1:5173/login`. This selects `.env.connected` and proxies `/dev-api`
-to the root `.env` file's `JAVA_PORT` (8080 in `.env.example`, 8081 when unset).
-Set `VITE_BACKEND_TARGET` to use a different backend address.
-Connected mode does not load `.env.development.local`, which may still
-select the older demo mode. Stop an existing Vite server first if it uses 5173.
-A process-level `VITE_APP_DEMO_MODE` or `.env.connected.local` can override this mode.
+`http://127.0.0.1:5173/login`. Vite reads public settings from the root `.env` and proxies `/dev-api` to its `JAVA_PORT` (8081 by default). Set `VITE_BACKEND_TARGET` there for another backend. Connected mode forces real authentication; `pnpm dev:demo` explicitly selects synthetic demonstrations. Stop Vite before switching modes.
 
 Candidate sign-in opens `/candidate/resumes`. The CV library imports a temporary
 PDF, extracts professional facts and opens review. Review supports draft saving,
@@ -102,8 +97,7 @@ in that order to a development database after Flyway finishes. Set
 New cases use the development review rubrics from that protocol. A researcher
 still needs an active `RESEARCH_READ` grant for each case they assign.
 
-Production builds use `.env.production`; the deployment must proxy `/prod-api`
-to Java with that prefix removed, or supply its own `VITE_APP_BASE_API` at build time.
+Production builds default to `/prod-api`; deployment must proxy that prefix to Java with the prefix removed. Override `VITE_APP_PRODUCTION_BASE_API` in the root `.env` for another production prefix.
 
 ## Frontend demo
 
@@ -131,13 +125,7 @@ returns to Login when Go to sign in is selected. The new username or email and
 password work until the tab is refreshed or closed. Use invented details and a
 demo password. Registration sends no email and does not contact a server.
 
-To preview the registration-unavailable state, optionally copy `frontend/.env.example`
-to `frontend/.env.local`, set `VITE_DEMO_REGISTRATION_ENABLED=false`, then restart
-Vite. Run the copy command from the repository root:
-
-```powershell
-Copy-Item frontend/.env.example frontend/.env.local
-```
+To preview the registration-unavailable state, set `VITE_DEMO_REGISTRATION_ENABLED=false` in the root `.env`, then restart `pnpm dev:demo`. All optional public demo settings are listed in the root `example.env`; merge individual settings into an existing `.env` rather than overwriting credentials.
 
 The default is enabled. This switch controls the frontend demonstration only.
 
@@ -170,7 +158,7 @@ Dashboard. `/candidate/jobs` provides eight current Published mock jobs, local
 search, category/location/type filters, sorting and six-card pagination. Refresh
 clears the demo session and returns to Login. My simulations opens the C07 case list.
 
-Set `VITE_DEMO_JOBS_SCENARIO=empty` or `error` in `frontend/.env.local` and restart
+Set `VITE_DEMO_JOBS_SCENARIO=empty` or `error` in the root `.env` and restart
 Vite to inspect the empty-list or retryable failure state. Use `normal` or remove
 the setting to restore the default list. Error retry repeats the configured
 failure. See [Published Jobs](frontend-published-jobs.md) for implementation and
@@ -180,7 +168,7 @@ Select View Details on a job card to inspect C02 at `/candidate/jobs/:jobId`.
 The page shows public description, requirements and the current Published
 version, with Back to Jobs navigation. Start Simulation opens the C03 upload
 demo after creating a memory-only case. Set `VITE_DEMO_JOB_DETAIL_SCENARIO=unavailable` or `error`
-in `frontend/.env.local` and restart Vite to review recovery states; use `normal`
+in the root `.env` and restart Vite to review recovery states; use `normal`
 to restore details. See [Job Detail](frontend-job-detail.md) for scope and checks.
 
 C03 accepts one unencrypted PDF up to 10 MB and 20 pages. The browser checks it
@@ -192,7 +180,7 @@ sign out clear all demo cases. No real upload or extraction occurs.
 
 Set `VITE_DEMO_CASE_CREATION_SCENARIO=error` or `unavailable` to inspect creation
 failures. Set `VITE_DEMO_EXTRACTION_SCENARIO=retryable`, `final` or `upload-error`
-to inspect processing failures. Put these settings in `frontend/.env.local` and
+to inspect processing failures. Put these settings in the root `.env` and
 restart Vite; use `normal` for the default flow. See
 [CV Upload](frontend-cv-upload.md) for state behavior and verification.
 
@@ -203,14 +191,14 @@ opens C05. There is no raw PDF preview or identity editor. Optional research
 details remain hidden unless the demo capability is enabled.
 
 Set `VITE_DEMO_REVIEW_SCENARIO=missing`, `empty`, `load-error`, `save-error` or
-`confirm-error` in `frontend/.env.local` and restart Vite for review states. Use
+`confirm-error` in the root `.env` and restart Vite for review states. Use
 `VITE_DEMO_RESEARCH_ATTRIBUTES_ENABLED=true` to inspect optional demo research
 details. Restore `normal` and `false` for the default flow. See
 [CV Fact Review](frontend-cv-review.md) for scope and checks.
 
 C05 provides Run Simulation, three method statuses, a local event log, completion
 and failure states. Use `VITE_DEMO_SIMULATION_SCENARIO=retryable` or `final` in
-`frontend/.env.local` and restart Vite to inspect failures; restore `normal`
+the root `.env` and restart Vite to inspect failures; restore `normal`
 afterwards. View Results opens C06 and My simulations opens C07. Reload or
 sign out clears the demo case. See [Simulation Progress](frontend-simulation-progress.md).
 
@@ -241,7 +229,7 @@ opens H03. See [HR Job Wizard](frontend-hr-job-wizard.md) for its seven-step flo
 Use `VITE_DEMO_HR_WIZARD_SCENARIO=load-error`, `save-error`, `extraction-error`,
 `validation-error`, `publish-error` or `conflict` to inspect recovery; restart Vite
 after changing and restore `normal` afterwards.
-Set `VITE_DEMO_HR_JOBS_SCENARIO=empty` or `error` in `frontend/.env.local` and
+Set `VITE_DEMO_HR_JOBS_SCENARIO=empty` or `error` in the root `.env` and
 restart Vite for alternate list states; restore `normal` afterwards.
 See [HR Jobs](frontend-hr-jobs.md) for scope and verification.
 
@@ -273,14 +261,14 @@ demo pairs, run local validation, inspect Pending reviews and open unavailable
 metrics. Research Subjects and Models expose read-only records and checked
 selection actions. All Research data is independent of Candidate uploads.
 Use `VITE_DEMO_RESEARCH_EXPERIMENTS_SCENARIO=empty` or `error` in
-`frontend/.env.local` and restart Vite for alternate states; restore `normal`
+the root `.env` and restart Vite for alternate states; restore `normal`
 afterwards. See [Integrated Research frontend](frontend-research-module.md).
 
 V01 `/reviewer/tasks` is available to `hr` and `researcher` with password
 `SimRecrut123!` through My Review Tasks on the dashboard or workspace sidebar.
 Each sees only their assigned authorised tasks. R03/R04 assignments enter the
 target recipient list. Open Task enters V02 details and submission.
-Use `VITE_DEMO_REVIEW_TASKS_SCENARIO=empty` or `error` in `frontend/.env.local`
+Use `VITE_DEMO_REVIEW_TASKS_SCENARIO=empty` or `error` in the root `.env`
 and restart Vite for alternate states; restore `normal` afterwards. See
 [My Review Tasks](frontend-my-review-tasks.md).
 

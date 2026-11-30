@@ -92,7 +92,7 @@ Validate and publish through H02, then choose View Job Versions. Version 1.1
 becomes current; version 1.0 remains available and unchanged. View an older
 published version to copy that configuration into the next draft.
 
-Set `VITE_DEMO_HR_VERSIONS_SCENARIO` in `frontend/.env.local`, then restart Vite.
+Set `VITE_DEMO_HR_VERSIONS_SCENARIO` in the root `.env`, then restart Vite.
 Values are `normal`, `empty`, `load-error`, `detail-error` and `clone-error`.
 Failures provide English recovery text and keep published data intact. A clone
 failure stays on H03; retry with the same source. Restore `normal` afterwards.
