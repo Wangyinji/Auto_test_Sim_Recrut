@@ -30,13 +30,16 @@ public final class CandidateCaseDtos {
     public record ResumeSourceRequest(@NotBlank @Pattern(regexp = "[a-f0-9]{32}") String resumeId)
             implements StrictRequest { }
     public record EmptyRequest() implements StrictRequest { }
+    public record ResearchAccessRequest(@NotBlank @Size(max = 64) String username,
+            @NotNull @AssertTrue Boolean confirmed) implements StrictRequest { }
     public record CaseAction(String caseId, String processingStatus, long revision, LocalDateTime expiresAt) { }
     public record CaseStatus(String caseId, String processingStatus, String stage, boolean retryable,
             String errorCode, String message, String cleanupStatus, @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDateTime updatedAt,
             @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDateTime confirmedAt,
             @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDateTime expiresAt, boolean objectiveOnly) { }
     public record CaseSummary(String caseId, String jobTitle, String processingStatus, String humanStatus,
-            LocalDateTime createdAt, LocalDateTime purgeAt) { }
+            LocalDateTime createdAt, LocalDateTime purgeAt, int version, LocalDateTime uploadedAt,
+            JsonNode resultSummary) { }
     public record CasePage(List<CaseSummary> items, long total, int page, int pageSize) { }
     public record ReviewDraft(String caseId, long revision, JsonNode professional, List<String> confirmedAbsent,
             List<String> unresolvedRequiredFields, List<String> extractionWarnings) { }

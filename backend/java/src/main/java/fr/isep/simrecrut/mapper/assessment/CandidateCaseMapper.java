@@ -14,6 +14,9 @@ public interface CandidateCaseMapper {
     AssessmentCase find(@Param("publicId") String publicId);
     AssessmentCase lock(@Param("publicId") String publicId);
     boolean retained(@Param("caseId") long caseId);
+    Long researchRecipient(@Param("username") String username);
+    int grantResearch(@Param("caseId") long caseId, @Param("recipient") long recipient,
+            @Param("actor") long actor, @Param("expiry") LocalDateTime expiry);
     List<AssessmentCase> list(@Param("owner") long owner, @Param("offset") int offset, @Param("size") int size);
     long count(@Param("owner") long owner);
     JobVersion job(@Param("versionId") long versionId);

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("!resume-workspace")
 public class RegistrationMailSender {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(RegistrationMailSender.class);
 
     private final JavaMailSender sender;
     private final RegistrationProperties properties;
@@ -45,6 +46,10 @@ public class RegistrationMailSender {
         try {
             sender.send(message);
         } catch (MailException exception) {
+            Throwable cause = exception;
+            while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
+            LOG.warn("Registration mail delivery failed: {}, cause={}",
+                    exception.getClass().getSimpleName(), cause.getClass().getSimpleName());
             throw RegistrationException.unavailable();
         }
     }

@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper">
+    <select id="researchRecipient" resultType="long">
+        SELECT u.id FROM sim_user u WHERE u.username = #{username} AND u.status = 'ACTIVE'
+        AND u.email_verified_at IS NOT NULL AND EXISTS (SELECT 1 FROM sim_user_role ur
+            JOIN sim_role r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.role_code = 'RESEARCHER')
+        FOR SHARE
+    </select>
+    <insert id="grantResearch">
+        INSERT INTO sim_case_access_grant (case_id, user_id, granted_by, access_type, expires_at)
+        VALUES (#{caseId}, #{recipient}, #{actor}, 'RESEARCH_READ', #{expiry})
+        ON DUPLICATE KEY UPDATE granted_by = #{actor}, expires_at = #{expiry}
+    </insert>
     <select id="lockActor" resultType="long">
         SELECT id FROM sim_user WHERE id = #{userId} AND status = 'ACTIVE'
         AND email_verified_at IS NOT NULL AND security_version = #{version} FOR UPDATE

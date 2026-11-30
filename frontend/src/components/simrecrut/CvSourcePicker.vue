@@ -1,4 +1,5 @@
 <script setup>
+import { ElButton, ElAlert, ElTag } from 'element-plus'
 import { reusableCv } from '../../utils/cv-workflow.js'
 defineProps({ resumes: { type: Array, default: () => [] }, loading: Boolean, busy: Boolean,
   error: String, selectionError: String, selectedId: String })

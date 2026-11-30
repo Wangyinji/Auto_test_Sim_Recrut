@@ -1,7 +1,6 @@
 package fr.isep.simrecrut.workspace;
 
 import static org.junit.jupiter.api.Assertions.*;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -13,7 +12,7 @@ class ResumeLibraryTest {
 
     private String create(ResumeService service, String filename, String displayName) throws Exception {
         var body = Facts.JSON.createObjectNode().put("filename", filename)
-            .put("content", Base64.getEncoder().encodeToString(("Java technical skills " + filename).getBytes(StandardCharsets.UTF_8)));
+            .put("content", TestPdf.base64("Java technical skills " + filename));
         if (displayName != null) body.put("displayName", displayName);
         return (String) ((Map<?, ?>) service.importFile(body)).get("id");
     }
@@ -21,20 +20,20 @@ class ResumeLibraryTest {
     @Test void displayNameDefaultsToTheFileNameAndRenamingKeepsTheFileName() throws Exception {
         ResumeService service = new ResumeService(directory);
         try {
-            String named = create(service, "cv-it.txt", "  CV for   IT ");
-            String unnamed = create(service, "Product Manager.pdf.txt", null);
+            String named = create(service, "cv-it.pdf", "  CV for   IT ");
+            String unnamed = create(service, "Product Manager.v2.pdf", null);
             assertEquals("CV for IT", service.detail(named).path("display_name").asText());
-            assertEquals("Product Manager.pdf.txt", service.detail(unnamed).path("display_name").asText());
+            assertEquals("Product Manager.v2", service.detail(unnamed).path("display_name").asText());
             assertEquals("Marie Dupont", ResumeService.displayName("", "Marie Dupont.PDF"));
             assertEquals(120, ResumeService.displayName("x".repeat(300), "cv.pdf").length());
             int revision = service.detail(named).path("revision").asInt();
             service.rename(named, Facts.JSON.createObjectNode().put("displayName", "CV for product manager"));
             var record = service.detail(named);
             assertEquals("CV for product manager", record.path("display_name").asText());
-            assertEquals("cv-it.txt", record.path("filename").asText());
+            assertEquals("cv-it.pdf", record.path("filename").asText());
             assertEquals(revision, record.path("revision").asInt());
             service.rename(named, Facts.JSON.createObjectNode().put("displayName", " "));
-            assertEquals("cv-it.txt", service.detail(named).path("display_name").asText());
+            assertEquals("cv-it", service.detail(named).path("display_name").asText());
             assertThrows(IllegalArgumentException.class,
                 () -> service.rename(named, Facts.JSON.createObjectNode().put("owner", "someone")));
             assertTrue(service.list().stream().allMatch(row -> row.has("display_name")));
@@ -44,7 +43,7 @@ class ResumeLibraryTest {
     @Test void confirmationDeletesTheTemporaryOriginalImmediately() throws Exception {
         ResumeService service = new ResumeService(directory);
         try {
-            String id = create(service, "fixture.txt", "Fixture");
+            String id = create(service, "fixture.pdf", "Fixture");
             assertTrue(service.detail(id).path("originalAvailable").asBoolean());
             var draft = Facts.empty();
             draft.withObject("professional").withArray("skills").addObject().put("skillCode", "Java");

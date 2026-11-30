@@ -8,7 +8,7 @@ import { originalPdfStatus, mayRetryLibraryPdfCleanup, withOriginalPdfMetadata }
 import CandidateLayout from "../../layouts/CandidateLayout.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage, ElMessageBox, ElButton, ElAlert, ElCheckbox } from "element-plus";
 import { getResume, resumeAction, deleteResume } from "@/api/resumes";
 import { demoMode } from "@/store/modules/user";
 import { uiMessage } from "../../utils/ui-message.js";

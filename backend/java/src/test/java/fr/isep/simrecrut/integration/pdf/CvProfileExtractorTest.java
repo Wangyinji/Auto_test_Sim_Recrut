@@ -2,7 +2,6 @@ package fr.isep.simrecrut.integration.pdf;
 
 import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
-import fr.isep.simrecrut.workspace.Facts;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -63,15 +62,10 @@ class CvProfileExtractorTest {
         assertFalse(other.stream().anyMatch(value -> value.contains("Java") || value.contains("Backend")));
     }
 
-    @Test void localCleanerAddsTheGroupsOnlyForCandidateReview() throws Exception {
-        var cleaner = new LocalResumeCleaner();
+    @Test void offlineDatasetCleanerNeverAddsPersonalGroups() throws Exception {
         byte[] text = CV.getBytes(StandardCharsets.UTF_8);
-        assertFalse(cleaner.clean("resume.txt", text).path("professional").has("personal"));
-        var draft = cleaner.cleanWithProfile("resume.txt", text);
-        draft.remove(List.of("schemaVersion", "cleanerVersion", "status"));
-        var valid = Facts.validate(draft);
-        assertEquals("Marie DUPONT", personal(valid.path("professional")).get("FULL_NAME"));
-        assertFalse(valid.path("professional").path("skills").isEmpty());
+        assertFalse(new LocalResumeCleaner().clean("resume.txt", text).path("professional").has("personal"));
+        assertEquals("Marie DUPONT", personal(new CvProfileExtractor().extract(CV)).get("FULL_NAME"));
     }
 
     @Test void pdfPhotoIsExtractedAndAbsenceIsReported() throws Exception {
@@ -95,15 +89,16 @@ class CvProfileExtractorTest {
                 stream.endText();
             }
             pdf.save(bytes);
-            var draft = new LocalResumeCleaner().cleanWithProfile("resume.pdf", bytes.toByteArray());
+            byte[] content = bytes.toByteArray();
+            var profile = new CvProfileExtractor().extract(new LocalResumeCleaner().readPdf(content), content);
             JsonNode photo = null;
-            for (JsonNode item : draft.path("professional").path("personal")) {
+            for (JsonNode item : profile.path("personal")) {
                 if (item.path("fieldCode").asText().equals("PHOTO")) photo = item;
             }
             assertNotNull(photo);
             assertEquals("YES", photo.path("value").asText());
             assertFalse(photo.path("imageBase64").asText().isBlank());
-            assertEquals("Jean Martin", personal(draft.path("professional")).get("FULL_NAME"));
+            assertEquals("Jean Martin", personal(profile).get("FULL_NAME"));
         }
         try (var pdf = new PDDocument(); var bytes = new ByteArrayOutputStream()) {
             pdf.addPage(new PDPage());

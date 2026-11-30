@@ -75,7 +75,6 @@ services:
       SMTP_STARTTLS: "false"
       DEEPSEEK_BASE_URL: https://api.deepseek.com
       DEEPSEEK_API_KEY: ""
-      CV_EXTRACTION_PROVIDER: ${CV_EXTRACTION_PROVIDER:-deepseek}
       CV_DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
       CASE_WORKSPACE_PATH: /app/runtime/cases

@@ -30,7 +30,7 @@ class ResumeOperationTest {
     }
     @Test void cachedImportCannotRestoreDeletedResumeAndDeleteRemainsIdempotent() throws Exception {
         ResumeService service = new ResumeService(directory);
-        var body = Facts.JSON.createObjectNode().put("filename", "test.txt").put("content", Base64.getEncoder().encodeToString("Java skills".getBytes()));
+        var body = Facts.JSON.createObjectNode().put("filename", "test.pdf").put("content", TestPdf.base64("Java skills"));
         try {
             Object result = ResumeOperation.perform(service, "import-operation-1234", "import", "", body, current -> current.importFile(body));
             String id = (String) ((Map<?, ?>) result).get("id");
@@ -44,7 +44,7 @@ class ResumeOperationTest {
     @Test void savingManualCorrectionsChangesOnlyTheirProvenance() throws Exception {
         ResumeService service = new ResumeService(directory);
         try {
-            var body = Facts.JSON.createObjectNode().put("filename", "test.txt").put("content", Base64.getEncoder().encodeToString("Java Docker".getBytes()));
+            var body = Facts.JSON.createObjectNode().put("filename", "test.pdf").put("content", TestPdf.base64("Java Docker"));
             String id = (String) ((Map<?, ?>) service.importFile(body)).get("id");
             var extracted = new fr.isep.simrecrut.integration.pdf.LocalResumeCleaner().clean("test.txt", "Java Docker".getBytes());
             extracted.remove(List.of("schemaVersion", "cleanerVersion", "status"));

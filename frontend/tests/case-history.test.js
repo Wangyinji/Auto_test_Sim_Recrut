@@ -87,6 +87,26 @@ test('completed summaries preserve separate scales and nullable human decisions'
   assert.equal('reason' in selectCaseSummary(entry), false)
 })
 
+test('connected history displays server summaries without fixture assessment state or private fields', () => {
+  const entry = {
+    caseId: 'retained-case', jobTitle: 'Job', version: 2, processingStatus: 'AUTOMATED_COMPLETE',
+    resultSummary: { objective: 90, neutral: 0, biased: 0.4, standardHuman: 'Reject',
+      instructedBiasHuman: 'Pending', reason: 'private', evidence: 'private' },
+  }
+  const summary = selectCaseSummary(entry)
+  assert.equal(summary.objective, 90)
+  assert.equal(summary.neutral, 0)
+  assert.equal(summary.biased, 0.4)
+  assert.equal(summary.standardHuman, 'Reject')
+  assert.equal(JSON.stringify(summary).includes('private'), false)
+  entry.resultSummary.neutral = NaN
+  entry.resultSummary.biased = 1.1
+  assert.equal(selectCaseSummary(entry).neutral, null)
+  assert.equal(selectCaseSummary(entry).biased, null)
+  entry.processingStatus = 'AUTOMATED_RUNNING'
+  assert.equal(selectCaseSummary(entry).objective, null)
+})
+
 test('newest upload sorting falls back to creation time without changing source order', () => {
   const rows = [
     { caseId: 'demo-case-1', createdAt: '2026-10-10T08:00:00Z', uploadedAt: '2026-10-10T10:00:00Z' },

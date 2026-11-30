@@ -30,6 +30,9 @@ function humanSummary(review) {
 }
 
 export function selectCaseSummary(entry) {
+  const server = entry.processingStatus === 'AUTOMATED_COMPLETE' && entry.resultSummary
+  const score = (key, maximum) => Number.isFinite(server?.[key]) && server[key] >= 0 && server[key] <= maximum ? server[key] : null
+  const human = key => ['Accept', 'Reject', 'Pending', 'Not assigned', 'Unavailable'].includes(server?.[key]) ? server[key] : null
   const results = entry.results
   const ready = entry.processingStatus === 'AUTOMATED_COMPLETE'
     && entry.assessment?.methods.length === 3
@@ -46,11 +49,11 @@ export function selectCaseSummary(entry) {
     expiresAt: entry.expiresAt, status: statusLabels[entry.processingStatus] || 'Unavailable',
     statusType: entry.processingStatus.startsWith('FAILED') ? 'danger'
       : entry.processingStatus === 'AUTOMATED_COMPLETE' ? 'success' : 'info',
-    objective: ready ? results.objective.displayScore : null,
-    neutral: ready ? results.neutral.acceptanceScore : null,
-    biased: ready ? results.biased.acceptanceScore : null,
-    standardHuman: ready ? humanSummary(results.humans?.standard) : null,
-    instructedBiasHuman: ready ? humanSummary(results.humans?.instructedBias) : null,
+    objective: server ? score('objective', 100) : ready ? results.objective.displayScore : null,
+    neutral: server ? score('neutral', 1) : ready ? results.neutral.acceptanceScore : null,
+    biased: server ? score('biased', 1) : ready ? results.biased.acceptanceScore : null,
+    standardHuman: server ? human('standardHuman') : ready ? humanSummary(results.humans?.standard) : null,
+    instructedBiasHuman: server ? human('instructedBiasHuman') : ready ? humanSummary(results.humans?.instructedBias) : null,
     destination: getCaseDestination(entry),
     actionLabel: entry.processingStatus === 'AUTOMATED_COMPLETE' ? 'View Results' : 'Continue',
   }

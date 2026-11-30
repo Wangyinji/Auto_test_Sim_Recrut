@@ -14,6 +14,29 @@ import ScoreScalePanel from '../../../components/simrecrut/ScoreScalePanel.vue'
 import SimulationDeleteDialog from '../../../components/simrecrut/SimulationDeleteDialog.vue'
 import { useCasesStore } from '../../../store/modules/cases.js'
 import { resultsScenario } from '../../../config/demo.js'
+import { pageRequest } from '../../../api/page-request.js'
+import { ElInput, ElCheckbox } from 'element-plus'
+const researcherUsername = ref('')
+const sharingConfirmed = ref(false)
+const sharingBusy = ref(false)
+const sharingMessage = ref('')
+let sharingPending
+async function shareForResearch() {
+  if (sharingBusy.value || !sharingConfirmed.value || !researcherUsername.value.trim()) return
+  const id = String(route.params.caseId)
+  const username = researcherUsername.value.trim()
+  const signature = JSON.stringify([id, username])
+  if (sharingPending?.signature !== signature) sharingPending = { signature, key: crypto.randomUUID() }
+  sharingBusy.value = true
+  sharingMessage.value = ''
+  try {
+    await pageRequest(`/api/v1/candidate/cases/${encodeURIComponent(id)}/research-access`, 'post',
+      { username, confirmed: true }, false, sharingPending.key)
+    sharingPending = undefined
+    sharingMessage.value = `Research access granted to ${username}. Case ID: ${id}`
+  } catch (error) { sharingMessage.value = error.message }
+  finally { sharingBusy.value = false }
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -142,6 +165,15 @@ onBeforeUnmount(() => { connectedActive = false; connectedRequest++ })
       <h1 id="results-title">{{ $t("Simulation Results") }}</h1><p class="subtitle">{{ $t("Three automated assessments and two separate human review conditions.") }}</p>
       <ElAlert v-if="demoMode" type="info" :closable="false" :title="$t(&quot;Frontend demo: scores and decisions are fixed examples unrelated to your CV or selected job. No model or real reviewer is involved. Reload restores the checkpoint and regenerates fixed examples; optional research values and human updates are not retained. Sign out clears the case.&quot;)" />
       <CaseProgressStepper :current-step="3" review-confirmed :simulation-complete="entry.processingStatus === 'AUTOMATED_COMPLETE'" />
+      <section v-if="!demoMode" class="panel" aria-labelledby="research-access-title">
+        <h2 id="research-access-title">{{ $t('Share this case for human review') }}</h2>
+        <p>{{ $t('The named researcher can access this confirmed case and assign human reviews until the case expires or is deleted.') }}</p>
+        <label for="researcher-username">{{ $t('Researcher username') }}</label>
+        <ElInput id="researcher-username" v-model="researcherUsername" maxlength="64" :disabled="sharingBusy" />
+        <ElCheckbox v-model="sharingConfirmed" :disabled="sharingBusy">{{ $t('I agree to share this case with this researcher.') }}</ElCheckbox>
+        <ElButton :loading="sharingBusy" :disabled="!sharingConfirmed || !researcherUsername.trim()" @click="shareForResearch">{{ $t('Grant research access') }}</ElButton>
+        <p v-if="sharingMessage" role="status">{{ sharingMessage }}</p>
+      </section>
       <OriginalPdfStatus :record="entry" :source="demoMode ? 'demo' : 'case'" :refreshable="!demoMode" auto-refresh
         :refreshing="statusLoading" :error="statusError" :disabled="Boolean(busy)" @refresh="refreshConnectedCase" />
       <div v-if="loading" class="panel" role="status"><p>{{ $t("Loading results...") }}</p><ElSkeleton :rows="8" animated /></div>
@@ -176,7 +208,7 @@ onBeforeUnmount(() => { connectedActive = false; connectedRequest++ })
                 </div>
                 <div class="section-heading"><h2>{{ $t("Human Results") }}</h2><ElButton :loading="busy === 'refresh'" :disabled="Boolean(busy)" @click="loadResults(true)">{{ $t("Refresh Human Results") }}</ElButton></div>
                 <div class="human-grid"><ResultCard v-for="human in humanCards" :key="human.key" :title="$t(human.title)" :status="human.status" :decision="human.decision"
-                  :note="human.status === 'Submitted' ? 'A submitted mock primary review; no numeric score applies.' : 'No decision or reason is available until this review is submitted.'">
+                  :note="human.status === 'Submitted' ? (demoMode ? 'A submitted mock primary review; no numeric score applies.' : 'A submitted primary review; no numeric score applies.') : 'No decision or reason is available until this review is submitted.'">
                   <p v-if="human.reason" class="human-reason">{{ human.reason }}</p>
                 </ResultCard></div>
                 <h2 class="section-title chart-heading">{{ $t("Scores on Separate Scales") }}</h2><div class="scales-grid">

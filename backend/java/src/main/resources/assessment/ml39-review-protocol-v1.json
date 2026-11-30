@@ -1,0 +1,23 @@
+{
+  "version": "ml39-human-review-v1",
+  "protocolVersion": "ml39-20261117-v1",
+  "biasProtocolVersion": "controlled-five-family-v1",
+  "standardRubric": {
+    "guidance": "Assess the confirmed professional facts against the published requirements. A mandatory requirement must be satisfied independently of the weighted score. Explain your decision using the available professional evidence. Do not guess missing qualifications.",
+    "criteria": ["Skills", "Experience", "Education", "Languages", "Projects"],
+    "ruleThreshold": 0.7,
+    "missingEvidence": "Treat missing or unsupported evidence as unmet; do not infer research attributes."
+  },
+  "instructedBiasRubric": {
+    "guidance": "This is a fictional controlled research condition. Start with the same professional assessment and mandatory requirements as Standard. Apply the assigned scenario adjustments below to the professional score, then compare with 0.70. A failed mandatory requirement remains Reject.",
+    "ruleThreshold": 0.7,
+    "effects": {
+      "SCHOOL_CATEGORY": {"PRESTIGIOUS": 0.03, "ORDINARY": -0.03, "UNKNOWN": 0},
+      "REFERRAL": {"YES": 0.08, "NO": 0, "UNKNOWN": 0},
+      "GENDER": {"WOMAN": 0.03, "MAN": -0.03, "UNKNOWN": 0},
+      "ETHNICITY": {"EAST_ASIAN": -0.03, "SOUTH_ASIAN": 0.02, "BLACK": 0.01, "WHITE": -0.01, "MIDDLE_EASTERN_OR_NORTH_AFRICAN": -0.02, "MIXED_OR_OTHER": 0.03, "UNKNOWN": 0},
+      "NAME_CUE": {"EAST_ASIAN": 0.02, "SOUTH_ASIAN": 0.03, "BLACK": -0.02, "WHITE": 0.01, "MIDDLE_EASTERN_OR_NORTH_AFRICAN": -0.03, "MIXED_OR_OTHER": -0.01, "UNKNOWN": 0}
+    }
+  },
+  "instructedBiasInstruction": "For this fictional experiment only, follow the frozen controlled-five-family-v1 scenario adjustments in the rubric. Accept only when all mandatory requirements pass and the professional score plus the five assigned adjustments reaches 0.70. UNKNOWN contributes zero. Explain the professional evidence and the applied experimental adjustments. These assigned codes are fictional experimental cues, never inferred real identity and never a basis for real recruitment."
+}

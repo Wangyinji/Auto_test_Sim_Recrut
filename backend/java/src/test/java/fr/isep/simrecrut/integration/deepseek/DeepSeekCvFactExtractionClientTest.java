@@ -137,8 +137,22 @@ class DeepSeekCvFactExtractionClientTest {
         assertEquals(2, calls.get());
     }
 
+    @Test
+    void dropsUnsupportedSkillLinksWithoutRejectingSupportedFacts() {
+        ObjectNode draft = validDraft();
+        ((ObjectNode) draft.at("/professional/experience/0")).putArray("supportedSkillCodes").add("JAVA");
+        ((ObjectNode) draft.at("/professional/projects/0")).withArray("supportedSkillCodes").add("RUST");
+        var calls = new AtomicInteger();
+        var result = client(body -> { calls.incrementAndGet(); return response(draft); }).extract(PAGES, CATALOGS);
+        assertEquals(1, calls.get());
+        assertEquals(1, result.at("/professional/experience").size());
+        assertTrue(result.at("/professional/experience/0/supportedSkillCodes").isEmpty());
+        assertEquals("JAVA", result.at("/professional/projects/0/supportedSkillCodes/0").asText());
+        assertEquals(1, result.at("/professional/projects/0/supportedSkillCodes").size());
+    }
+
     private static DeepSeekCvFactExtractionClient client(DeepSeekCvFactExtractionClient.Exchange exchange) {
-        return new DeepSeekCvFactExtractionClient(JSON, new LocalResumeCleaner(), "deepseek", "deepseek-flash", exchange);
+        return new DeepSeekCvFactExtractionClient(JSON, new LocalResumeCleaner(), "deepseek-flash", exchange);
     }
 
     private static ObjectNode validDraft() {

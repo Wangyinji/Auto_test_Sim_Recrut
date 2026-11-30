@@ -16,7 +16,6 @@ import jakarta.validation.Validation;
 import java.time.Duration;
 import java.util.*;
 import org.junit.jupiter.api.*;
-import org.mockito.ArgumentCaptor;
 import org.springframework.mail.MailSendException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;

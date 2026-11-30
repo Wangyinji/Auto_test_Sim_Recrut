@@ -28,6 +28,58 @@ class CandidateCaseWorkflowTest {
     @BeforeEach void setup() throws Exception { f = new CaseTestSupport(temporary); }
     @AfterEach void close() { f.worker.stop(); }
 
+    @Test void listReusesJobVersionOnlyWithinOneRequest() {
+        String first = create(), second = create();
+        when(f.db.list(1, 0, 20)).thenReturn(List.of(f.cases.get(first), f.cases.get(second)));
+        clearInvocations(f.db);
+        assertEquals(2, f.service.list(f.actor, 1, 20).items().size());
+        verify(f.db, times(1)).job(1);
+        f.job.title = "Updated title";
+        assertEquals("Updated title", f.service.list(f.actor, 1, 20).items().get(0).jobTitle());
+        verify(f.db, times(2)).job(1);
+    }
+
+    @Test void researchSharingRequiresOwnerConfirmationAndVerifiedResearcherAndReplaysOnce() {
+        String id = create();
+        var body = new ResearchAccessRequest("wyj", true);
+        assertThrows(IllegalArgumentException.class, () -> f.service.grantResearch(f.actor, id, key(), body));
+        var row = f.cases.get(id);
+        row.confirmedAt = f.now();
+        when(f.db.researchRecipient("wyj")).thenReturn(null);
+        assertThrows(IllegalArgumentException.class, () -> f.service.grantResearch(f.actor, id, key(), new ResearchAccessRequest("wyj", false)));
+        assertThrows(IllegalArgumentException.class, () -> f.service.grantResearch(f.actor, id, key(), body));
+        when(f.db.researchRecipient("wyj")).thenReturn(2L);
+        String operation = key();
+        assertEquals("GRANTED", f.service.grantResearch(f.actor, id, operation, body).data().path("status").asText());
+        f.service.grantResearch(f.actor, id, operation, body);
+        verify(f.db, times(1)).grantResearch(row.id, 2L, f.actor.userId(), row.purgeAfter);
+        row.candidateUserId = 2L;
+        assertThrows(CaseException.class, () -> f.service.grantResearch(f.actor, id, key(), body));
+    }
+
+    @Test void historyReturnsRealScoresAndMetadataWithoutReasonsAndHonoursResultPermission() {
+        String id = create();
+        var row = f.cases.get(id);
+        row.processingStatus = "AUTOMATED_COMPLETE";
+        row.uploadedAt = f.now();
+        when(f.db.list(eq(1L), anyInt(), anyInt())).thenReturn(List.of(row));
+        when(f.db.savedResult(row.id, "PROFESSIONAL")).thenReturn("{\"displayScore\":90,\"evidence\":\"private\"}");
+        when(f.db.savedResult(row.id, "NEUTRAL")).thenReturn("{\"acceptanceScore\":0}");
+        when(f.db.savedResult(row.id, "BIASED")).thenReturn("{\"acceptanceScore\":0.4}");
+        when(f.db.humans(row.id)).thenReturn(List.of(new CandidateCaseMapper.Human("STANDARD", "SUBMITTED", "Reject", "private reason")));
+        var summary = f.service.list(f.actor, 1, 20).items().get(0);
+        assertEquals(1, summary.version());
+        assertEquals(row.uploadedAt, summary.uploadedAt());
+        assertEquals(90, summary.resultSummary().path("objective").asInt());
+        assertEquals(0, summary.resultSummary().path("neutral").asDouble());
+        assertEquals("Reject", summary.resultSummary().path("standardHuman").asText());
+        assertFalse(summary.resultSummary().toString().contains("private"));
+        when(f.roles.findPermissionCodesByUserId(1)).thenReturn(List.of("simrecrut:case:list"));
+        clearInvocations(f.db);
+        assertNull(f.service.list(f.actor, 1, 20).items().get(0).resultSummary());
+        verify(f.db, never()).savedResult(anyLong(), anyString());
+    }
+
     @Test void creationFreezesPublishedJobAndProtocolAndReplaysWithoutDuplicates() {
         String key = key();
         var first = f.service.create(f.actor, key, new CreateCaseRequest(f.job.publicId));
@@ -292,7 +344,9 @@ class CandidateCaseWorkflowTest {
             PDPage page = new PDPage(); document.addPage(page);
             try (PDPageContentStream content = new PDPageContentStream(document, page)) {
                 content.beginText(); content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
-                content.newLineAtOffset(50, 750); content.showText(text + " professional software engineering resume"); content.endText();
+                // A section heading on its own line lets extraction find the professional facts below it.
+                content.newLineAtOffset(50, 750); content.showText("Skills");
+                content.newLineAtOffset(0, -16); content.showText(text + " professional software engineering resume"); content.endText();
             }
             document.save(output); return output.toByteArray();
         }

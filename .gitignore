@@ -64,6 +64,20 @@ Desktop.ini
 # Local OCR models are installed separately.
 /runtime/ocr/
 
+# Model weights remain local even when exported outside model_artifacts.
+*.h5
+*.hdf5
+*.keras
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.tflite
+*.ckpt
+*.ckpt.*
+saved_model.pb
+saved_model.pbtxt
+
 /tmp/
 /out/
 

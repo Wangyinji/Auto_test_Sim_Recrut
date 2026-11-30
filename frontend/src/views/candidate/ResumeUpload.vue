@@ -2,7 +2,7 @@
 import { dateLocale } from '../../i18n/index.js'
 import { t } from '../../i18n/index.js'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, ElAlert, ElButton, ElInput, ElEmpty, ElTable, ElTableColumn, ElTag } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import CandidateLayout from '../../layouts/CandidateLayout.vue'
 import CvUploadCard from '../../components/simrecrut/CvUploadCard.vue'

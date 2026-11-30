@@ -6,7 +6,7 @@ const candidateCases = '/api/v1/candidate/cases'
 const candidateCase = value => `${candidateCases}/${id(value)}`
 
 export const caseList = async () => (await pageItems(candidateCases)).map(row => ({
-  ...row, createdAt: utcTimestamp(row.createdAt), expiresAt: utcTimestamp(row.purgeAt),
+  ...row, createdAt: utcTimestamp(row.createdAt), uploadedAt: utcTimestamp(row.uploadedAt), expiresAt: utcTimestamp(row.purgeAt),
 }))
 export const caseDetail = value => pageRequest(`${candidateCase(value)}/status`)
 export const caseReview = value => pageRequest(`${candidateCase(value)}/draft`)

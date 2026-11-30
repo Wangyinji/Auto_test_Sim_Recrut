@@ -11,8 +11,8 @@ import org.junit.jupiter.api.io.TempDir;
 class ResumeRetentionTest {
     @TempDir Path directory;
     private String create(ResumeService service) throws Exception {
-        var body = Facts.JSON.createObjectNode().put("filename", "fixture.txt")
-            .put("content", Base64.getEncoder().encodeToString("Java technical skills".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        var body = Facts.JSON.createObjectNode().put("filename", "fixture.pdf")
+            .put("content", TestPdf.base64("Java technical skills"));
         return (String) ((Map<?, ?>) service.importFile(body)).get("id");
     }
     @Test void unconfirmedExpiryCannotBeExtendedAndLeavesOnlyReceipt() throws Exception {

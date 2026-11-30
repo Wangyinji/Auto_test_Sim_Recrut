@@ -63,6 +63,9 @@ public class CaseConfiguration {
                 var values = catalog.putArray(type);
                 schema.path("research_order").path(family).forEach(v -> values.add(v.asText().toUpperCase(Locale.ROOT)));
             });
+            if ("ml39-20261117-v1".equals(protocol.versionCode())) {
+                ((ObjectNode) schema).set("reviewProtocol", ml39ReviewProtocol());
+            }
         }
         Set<String> expectedTypes = new HashSet<>(List.of("SCHOOL_CATEGORY", "REFERRAL", "GENDER", "ETHNICITY"));
         if (protocol.dimensionCount() == 39) expectedTypes.add("NAME_CUE");
@@ -94,6 +97,15 @@ public class CaseConfiguration {
         List<String> types = new ArrayList<>();
         schema.path("researchAttributes").fieldNames().forEachRemaining(types::add);
         return types;
+    }
+    public JsonNode ml39ReviewProtocol() {
+        try (var input = CaseConfiguration.class.getResourceAsStream("/assessment/ml39-review-protocol-v1.json")) {
+            JsonNode value = json.readTree(input);
+            if (!"ml39-20261117-v1".equals(value.path("protocolVersion").asText())
+                    || !value.path("standardRubric").isObject() || !value.path("instructedBiasRubric").isObject()
+                    || value.path("instructedBiasInstruction").asText().isBlank()) throw CaseException.dependency();
+            return value;
+        } catch (Exception error) { throw CaseException.dependency(); }
     }
     public static boolean contains(JsonNode array, String value) {
         for (JsonNode item : array) if (item.isTextual() && item.asText().equals(value)) return true;

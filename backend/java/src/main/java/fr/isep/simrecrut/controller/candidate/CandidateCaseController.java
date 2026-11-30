@@ -79,6 +79,10 @@ public class CandidateCaseController {
     @GetMapping("/{caseId}/results")
     public ResponseEntity<ApiResponse<FiveResults>> results(@AuthenticationPrincipal AccountPrincipal actor,
             @PathVariable String caseId) { return ok(service.results(actor, caseId)); }
+    @PostMapping("/{caseId}/research-access")
+    public ResponseEntity<ApiResponse<JsonNode>> grantResearch(@AuthenticationPrincipal AccountPrincipal actor,
+            @PathVariable String caseId, @RequestHeader("Idempotency-Key") String key,
+            @Valid @RequestBody ResearchAccessRequest body) { return result(service.grantResearch(actor, caseId, key, body)); }
     @DeleteMapping("/{caseId}")
     public ResponseEntity<ApiResponse<JsonNode>> delete(@AuthenticationPrincipal AccountPrincipal actor,
             @PathVariable String caseId, @RequestHeader("Idempotency-Key") String key,

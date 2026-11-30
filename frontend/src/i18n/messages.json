@@ -1,4 +1,13 @@
 {
+  "Your account does not have access to this page. Return to your workspace to continue.": {"zh":"您的账号无权访问此页面。请返回工作台继续操作。","fr":"Votre compte n’a pas accès à cette page. Revenez à votre espace de travail pour continuer."},
+  "Share this case for human review": {"zh":"授权此案例用于人工审核","fr":"Partager ce dossier pour une évaluation humaine"},
+  "The named researcher can access this confirmed case and assign human reviews until the case expires or is deleted.": {"zh":"指定研究员可以访问此已确认案例并分配人工审核，授权在案例过期或删除时终止。","fr":"Le chercheur désigné peut accéder à ce dossier confirmé et attribuer des évaluations humaines jusqu’à son expiration ou sa suppression."},
+  "Researcher username": {"zh":"研究员用户名","fr":"Nom du chercheur"},
+  "I agree to share this case with this researcher.": {"zh":"我同意向这位研究员分享此案例。","fr":"J’accepte de partager ce dossier avec ce chercheur."},
+  "Grant research access": {"zh":"授权研究访问","fr":"Autoriser l’accès de recherche"},
+  "A submitted primary review; no numeric score applies.": {"zh":"已提交的主要人工审核，不使用数值评分。","fr":"Évaluation principale soumise, sans note numérique."},
+  "Filters apply to your assigned tasks. Pending is a review status, not a hiring decision. Dates use UTC.": {"zh":"筛选仅针对分配给您的任务。待处理是审核状态，不是录用决定。日期使用 UTC。","fr":"Les filtres concernent vos tâches attribuées. En attente est un statut d’évaluation. Les dates sont en UTC."},
+  "Search and filtering apply to your accessible cases. Pending human reviews have no decision. Processing failures are technical states.": {"zh":"搜索和筛选针对您有权访问的案例。待审核尚无人工决定，处理失败属于技术状态。","fr":"La recherche et les filtres concernent les dossiers accessibles. Les évaluations en attente n’ont pas de décision. Les échecs sont des états techniques."},
   "Interface language": {
     "zh": "界面语言",
     "fr": "Langue de l’interface"

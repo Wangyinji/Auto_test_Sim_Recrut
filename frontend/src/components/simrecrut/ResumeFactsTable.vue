@@ -1,5 +1,6 @@
 <!-- Present editable CV facts without exposing JSON syntax. -->
 <script setup>
+import { ElEmpty, ElSwitch, ElInputNumber, ElSelect, ElOption, ElInput, ElButton, ElTag } from 'element-plus'
 import { computed } from 'vue'
 const props = defineProps({ group: String, modelValue: { type: Array, default: () => [] }, locked: Boolean })
 const emit = defineEmits(['update:modelValue'])

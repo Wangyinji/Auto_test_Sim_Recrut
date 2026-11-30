@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, ElButton, ElTag, ElAlert, ElInput } from 'element-plus'
 import CandidateLayout from '../../layouts/CandidateLayout.vue'
 import CvFactsEditor from '../../components/simrecrut/CvFactsEditor.vue'
 import { getResume, createResumeRevision } from '../../api/resumes.js'

@@ -13,8 +13,8 @@ const request = axios.create({
 request.interceptors.request.use((config) => {
   config.publicRequest = config.headers.isToken === false;
   config.headers["Accept-Language"] = languageOptions.find(option => option.value === language.value).lang;
-  if (config.headers.isToken !== false && getToken())
-    config.headers.Authorization = `Bearer ${getToken()}`;
+  const token = config.publicRequest ? undefined : getToken();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   delete config.headers.isToken;
   return config;
 });

@@ -26,6 +26,7 @@ import org.springframework.transaction.support.*;
 @Service
 @Profile("!resume-workspace")
 public class JobService {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(JobService.class);
     private final JobMapper db;
     private final ObjectMapper json;
     private final PublicIdGenerator ids;
@@ -84,6 +85,12 @@ public class JobService {
             if (row == null) throw missing();
             return detail(row);
         });
+    }
+
+    /** Catalogue codes of the configured frozen rule; job-independent CV library extraction uses them. */
+    public JsonNode activeCatalogue() {
+        if (ruleCode.isBlank()) throw new JobException(503, "Configure the matching rule version first.");
+        return rules.catalogue(db.rule(ruleCode));
     }
 
     public JsonNode create(AccountPrincipal actor, String key, CreateRequest body) {
@@ -243,6 +250,7 @@ public class JobService {
                         extractor.submit(() -> {
                             try { finishExtraction(actor, jobId, token, revision, extractor.extract(description, catalogue)); }
                             catch (Exception error) {
+                                LOG.warn("Job extraction failed: {}", error.getClass().getSimpleName());
                                 if (error instanceof InterruptedException) Thread.currentThread().interrupt();
                                 finishExtraction(actor, jobId, token, revision, null);
                             }

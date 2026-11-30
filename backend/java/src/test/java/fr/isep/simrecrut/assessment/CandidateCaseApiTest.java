@@ -8,11 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import fr.isep.simrecrut.config.SecurityConfig;
 import fr.isep.simrecrut.controller.candidate.*;
 import fr.isep.simrecrut.security.authentication.*;
-import fr.isep.simrecrut.security.currentuser.AccountPrincipal;
 import fr.isep.simrecrut.service.assessment.CandidateCaseService;
 import fr.isep.simrecrut.dto.assessment.CandidateCaseDtos.CreateCaseRequest;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;

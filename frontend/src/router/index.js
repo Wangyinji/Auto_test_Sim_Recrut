@@ -36,7 +36,7 @@ const router = createRouter({
       path: '/dashboard',
       name: 'DemoDashboard',
       component: () => import('../views/DemoDashboardView.vue'),
-      meta: { title: 'Demo dashboard', requiresDemoSession: true },
+      meta: { title: demoMode ? 'Demo dashboard' : 'Dashboard', requiresDemoSession: true },
     },
     { path: '/admin/audit', name: 'AdminAudit',
       component: () => demoMode ? import('../views/admin/audit/index.vue') : import('../views/admin/UnavailableAdminPage.vue'),

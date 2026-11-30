@@ -201,17 +201,26 @@ final class CvSourceEvidence {
                     }
                 }
                 if (group.equals("experience")) validateExperience(fact, excerpt);
+                // CVs often list technologies on a nearby line: drop skill links the excerpt does not
+                // name instead of discarding every extracted fact.
+                if (fact.has("supportedSkillCodes")) {
+                    var supported = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+                    for (JsonNode code : fact.path("supportedSkillCodes")) {
+                        if (hasTerm("skillCodes", code.asText(), excerpt)) supported.add(code);
+                    }
+                    fact.set("supportedSkillCodes", supported);
+                }
                 if (group.equals("projects")) {
                     require(fact.get("projectId").asText().matches("PROJECT_[1-9]\\d{0,2}"));
-                    require(!fact.path("supportedConditionCodes").isEmpty() || !fact.path("supportedSkillCodes").isEmpty());
+                    if (fact.path("supportedConditionCodes").isEmpty() && fact.path("supportedSkillCodes").isEmpty()) {
+                        items.remove(index);
+                        continue;
+                    }
                     require(!fact.path("supportedConditionCodes").isEmpty() || PROJECT.matcher(excerpt).find());
                     for (JsonNode code : fact.path("supportedConditionCodes")) {
                         require(hasTerm("conditionCodes", code.asText(), excerpt));
                         require(!PROJECT_CONDITIONS.contains(code.asText()) || PROJECT.matcher(excerpt).find());
                     }
-                }
-                for (JsonNode code : fact.path("supportedSkillCodes")) {
-                    require(hasTerm("skillCodes", code.asText(), excerpt));
                 }
                 if (seen.add(fact.toString()) && (!group.equals("projects") || seen.add(fact.get("projectId").asText()))) {
                     index++;

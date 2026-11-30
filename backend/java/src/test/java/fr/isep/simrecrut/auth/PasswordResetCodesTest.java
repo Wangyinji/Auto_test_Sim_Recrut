@@ -12,7 +12,10 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 @EnabledIfEnvironmentVariable(named="SIMRECRUT_TEST_REDIS",matches="true")
 class PasswordResetCodesTest {
     @Test void enforcesCooldownExpiryAttemptLimitAndSingleUse() {
-        var factory=new LettuceConnectionFactory("127.0.0.1",6379); factory.afterPropertiesSet(); factory.start();
+        // scripts/dev/test-local.ps1 passes the Redis endpoint configured in the root .env.
+        String host=Optional.ofNullable(System.getenv("REDIS_HOST")).filter(v->!v.isBlank()).orElse("127.0.0.1");
+        int port=Integer.parseInt(Optional.ofNullable(System.getenv("REDIS_PORT")).filter(v->!v.isBlank()).orElse("6379"));
+        var factory=new LettuceConnectionFactory(host,port); factory.afterPropertiesSet(); factory.start();
         var redis=new StringRedisTemplate(factory); redis.afterPropertiesSet(); var codes=new PasswordResetCodes(redis);
         String id=UUID.randomUUID().toString(), second=UUID.randomUUID().toString(), mail="test-"+id, ip="test-ip-"+id;
         List<String> keys=List.of("reset:code:"+id,"reset:code:"+second,"reset:cooldown:"+mail,"reset:email:"+mail,"reset:ip:"+ip);

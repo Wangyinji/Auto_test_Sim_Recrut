@@ -22,6 +22,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -71,42 +73,30 @@ public final class DeepSeekCvFactExtractionClient {
             they are never sent to you. Return only the five professional arrays.
             """;
 
+    private static final Logger LOG = LoggerFactory.getLogger(DeepSeekCvFactExtractionClient.class);
     private final ObjectMapper json;
     private final LocalResumeCleaner reader;
-    private final boolean local;
     private final String model;
     private final Exchange exchange;
 
     @Autowired
     public DeepSeekCvFactExtractionClient(ObjectMapper json, LocalResumeCleaner reader,
-            @Value("${simrecrut.extraction.cv.provider}") String provider,
             @Value("${simrecrut.extraction.cv.api-key}") String key,
             @Value("${simrecrut.extraction.cv.base-url}") String baseUrl,
             @Value("${simrecrut.extraction.cv.model}") String model) {
-        this(json, reader, provider, model, "local".equals(provider) || key.isBlank()
-                ? null : httpExchange(key, endpoint(baseUrl)));
+        this(json, reader, model, key.isBlank() ? null : httpExchange(key, endpoint(baseUrl)));
     }
 
-    DeepSeekCvFactExtractionClient(ObjectMapper json, LocalResumeCleaner reader, String provider,
-            String model, Exchange exchange) {
-        if (!Set.of("local", "deepseek").contains(provider)) {
-            throw new IllegalArgumentException("CV extraction provider must be local or deepseek.");
-        }
+    /** Also the seam for tests that supply provider replies without network access. */
+    public DeepSeekCvFactExtractionClient(ObjectMapper json, LocalResumeCleaner reader, String model, Exchange exchange) {
         this.json = json.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                 .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
         this.reader = reader;
-        local = "local".equals(provider);
         this.model = model;
         this.exchange = exchange;
     }
 
     public ObjectNode extract(byte[] pdf, Supplier<JsonNode> catalogs) throws IOException {
-        if (local) {
-            ObjectNode draft = reader.cleanWithProfile("original.pdf", pdf);
-            String version = draft.path("cleanerVersion").asText();
-            draft.remove(List.of("schemaVersion", "cleanerVersion", "status"));
-            return Facts.validate(draft).put("extractionVersion", version);
-        }
         if (exchange == null) throw unavailable();
         List<LocalResumeCleaner.PdfPage> pages = reader.readPdf(pdf);
         ObjectNode draft = extract(pages, catalogs.get());
@@ -131,17 +121,23 @@ public final class DeepSeekCvFactExtractionClient {
             try {
                 reply = exchange.send(request(source, catalogs, repair).toString());
             } catch (IOException error) {
+                // Log only the transport outcome; requests and replies may contain CV text.
+                LOG.warn("CV extraction request failed: {}", error.getClass().getSimpleName());
                 reply = new Response(503, new byte[0]);
             } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
                 throw unavailable();
             }
             if (reply.status() == 429 || reply.status() >= 500) {
+                LOG.warn("CV extraction provider returned HTTP {}", reply.status());
                 if (transportRetry) throw unavailable();
                 transportRetry = true;
                 continue;
             }
-            if (reply.status() != 200) throw unavailable();
+            if (reply.status() != 200) {
+                LOG.warn("CV extraction provider returned HTTP {}", reply.status());
+                throw unavailable();
+            }
             try {
                 ObjectNode draft = source.validate(content(reply.body()));
                 draft.put("extractionVersion", VERSION);
@@ -215,7 +211,7 @@ public final class DeepSeekCvFactExtractionClient {
                 return new Response(pending.get(REQUEST_TIMEOUT.toSeconds(), TimeUnit.SECONDS).statusCode(), bytes.toByteArray());
             } catch (ExecutionException error) {
                 if (error.getCause() instanceof IllegalArgumentException) return new Response(200, new byte[0]);
-                throw new IOException("Provider request failed.");
+                throw new IOException("Provider request failed: " + error.getCause(), error.getCause());
             } catch (TimeoutException error) {
                 throw new IOException("Provider request timed out.");
             } finally {
@@ -229,7 +225,7 @@ public final class DeepSeekCvFactExtractionClient {
     }
 
     @FunctionalInterface
-    interface Exchange { Response send(String body) throws IOException, InterruptedException; }
+    public interface Exchange { Response send(String body) throws IOException, InterruptedException; }
 
-    record Response(int status, byte[] body) { }
+    public record Response(int status, byte[] body) { }
 }

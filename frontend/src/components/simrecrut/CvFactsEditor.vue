@@ -1,4 +1,5 @@
 <script setup>
+import { ElButton, ElInput, ElCheckbox } from 'element-plus'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../../i18n/index.js'
 import CvSkillEditor from './CvSkillEditor.vue'

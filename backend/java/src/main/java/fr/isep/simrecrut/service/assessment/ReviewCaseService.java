@@ -28,6 +28,7 @@ public class ReviewCaseService {
     private final CandidateCaseMapper cases;
     private final RoleMapper roles;
     private final ObjectMapper json;
+    private final CaseJson caseJson;
     private final PublicIdGenerator ids;
     private final CaseConfiguration configuration;
     private final TransactionTemplate tx;
@@ -36,6 +37,7 @@ public class ReviewCaseService {
             PlatformTransactionManager transactions) {
         this.reviews = reviews; this.cases = cases; this.roles = roles; this.json = json;
         this.ids = ids; this.configuration = configuration; this.tx = new TransactionTemplate(transactions);
+        this.caseJson = new CaseJson(json);
         // Recheck blind-review guards after the parent lock using the latest committed assignments.
         this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -46,10 +48,11 @@ public class ReviewCaseService {
         return tx.execute(ignored -> {
             authorize(actor, "simrecrut:hr-case:list", AccountRole.HR);
             List<HrCaseSummary> items = new ArrayList<>();
+            Map<Long, JobVersion> jobs = new HashMap<>();
             for (AssessmentCase selected : reviews.hrCases(actor.userId(), jobId, (page - 1) * size, size)) {
                 AssessmentCase row = retained(selected.publicId);
                 if (!reviews.hrAccess(row.id, actor.userId())) continue;
-                JobVersion job = job(row);
+                JobVersion job = jobs.computeIfAbsent(row.jobVersionId, ignoredId -> job(row));
                 items.add(new HrCaseSummary(row.publicId, job.jobPublicId, job.publicId, job.title,
                         row.processingStatus, row.humanStatus, reviews.hasUnfinished(row.id, actor.userId()), row.purgeAfter));
             }
@@ -67,7 +70,7 @@ public class ReviewCaseService {
                 throw new CaseException(403, "BLIND_REVIEW_REQUIRED", "Complete all assigned conditions before viewing case results.");
             }
             JobVersion job = job(row);
-            JsonNode professionalResult = read(cases.savedResult(row.id, "PROFESSIONAL"));
+            JsonNode professionalResult = caseJson.read(cases.savedResult(row.id, "PROFESSIONAL"));
             JsonNode matches = professionalResult.path("professional");
             ObjectNode matching = json.createObjectNode();
             matching.set("values", matches.path("m")); matching.set("mandatoryPass", matches.path("g"));
@@ -91,8 +94,8 @@ public class ReviewCaseService {
                     json.valueToTree(List.of(job.weightSkills, job.weightExperience, job.weightEducation,
                             job.weightLanguages, job.weightProjects)), matches.path("mw"),
                     project(professionalResult, "score", "displayScore", "decision", "strengths", "gaps"),
-                    project(read(cases.savedResult(row.id, "NEUTRAL")), "acceptanceScore", "decision"),
-                    project(read(cases.savedResult(row.id, "BIASED")), "acceptanceScore", "decision"), human, versions, row.purgeAfter);
+                    project(caseJson.read(cases.savedResult(row.id, "NEUTRAL")), "acceptanceScore", "decision"),
+                    project(caseJson.read(cases.savedResult(row.id, "BIASED")), "acceptanceScore", "decision"), human, versions, row.purgeAfter);
             changed(cases.audit(actor.userId(), "HR_CASE_RESULTS_READ", CandidateCaseService.hash(id.getBytes(StandardCharsets.UTF_8))));
             return result;
         });
@@ -119,7 +122,7 @@ public class ReviewCaseService {
             AssessmentCase row = retained(found.casePublicId);
             HumanReview review = activeReview(actor, row, id);
             if ("PENDING".equals(review.status)) { changed(reviews.opened(review.id)); review.status = "OPENED"; }
-            JsonNode frozen = read(review.protocolText);
+            JsonNode frozen = caseJson.read(review.protocolText);
             if (!frozen.path("rubric").isObject()) throw CaseException.dependency();
             boolean biased = "INSTRUCTED_BIAS".equals(review.conditionType);
             boolean visible = "SUBMITTED".equals(review.status) && !reviews.hasUnfinished(row.id, actor.userId());
@@ -213,6 +216,7 @@ public class ReviewCaseService {
                 if (biased && (instruction.isBlank() || instruction.length() > 8000)) throw CaseException.dependency();
                 ObjectNode frozen = json.createObjectNode().put("protocolVersion", protocol.versionCode())
                         .put("featureSchemaVersion", protocol.schemaVersion());
+                if (instructions.path("version").isTextual()) frozen.put("reviewProtocolVersion", instructions.path("version").asText());
                 frozen.set("rubric", rubric);
                 if (biased) {
                     ObjectNode scenario = frozen.putObject("scenario");
@@ -224,7 +228,7 @@ public class ReviewCaseService {
                 HumanReview review = new HumanReview(); review.caseId = row.id; review.casePublicId = id;
                 review.reviewerUserId = reviewers.get(value.reviewerId()); review.publicId = ids.nextId();
                 review.conditionType = value.condition(); review.purpose = "PRIMARY"; review.status = "PENDING";
-                review.protocolText = write(frozen); review.instruction = instruction;
+                review.protocolText = caseJson.write(frozen); review.instruction = instruction;
                 changed(reviews.insertReview(review));
                 HumanReview saved = reviews.findReview(review.publicId); tasks.add(summary(saved));
             }
@@ -266,7 +270,7 @@ public class ReviewCaseService {
     }
     /** Human-review study tasks stay limited to professional facts; HR case detail shows the full CV record. */
     private JsonNode professional(AssessmentCase row, boolean profile) {
-        JsonNode snapshot = read(cases.snapshot(row.id));
+        JsonNode snapshot = caseJson.read(cases.snapshot(row.id));
         if (!snapshot.isObject()) throw CaseException.dependency();
         ObjectNode result = json.createObjectNode();
         // Recruiters never see the PDF, so the reviewed personal and other groups are part of the CV record.
@@ -284,7 +288,7 @@ public class ReviewCaseService {
     private JsonNode publicJob(JobVersion job) {
         ObjectNode value = json.createObjectNode().put("jobId", job.jobPublicId).put("jobVersionId", job.publicId)
                 .put("version", job.versionNo).put("title", job.title);
-        value.set("requirements", read(job.publicRequirementsJson)); return value;
+        value.set("requirements", caseJson.read(job.publicRequirementsJson)); return value;
     }
     private void modelVersion(ObjectNode value, String field, Long id) {
         if (id == null) { value.putNull(field); return; }
@@ -303,18 +307,18 @@ public class ReviewCaseService {
         if (!hash.equals(stored.requestHash()) || !action.equals(stored.action()) || !id.equals(stored.casePublicId())) {
             throw CaseException.conflict();
         }
-        return new OperationResult<>(stored.httpStatus(), read(stored.responseJson()));
+        return new OperationResult<>(stored.httpStatus(), caseJson.read(stored.responseJson()));
     }
     private OperationResult<JsonNode> receipt(AccountPrincipal actor, String key, String hash, AssessmentCase row,
             String action, int status, Object response) {
         JsonNode data = json.valueToTree(response);
-        changed(cases.insertReceipt(actor.userId(), key, hash, row.publicId, action, status, write(data)));
+        changed(cases.insertReceipt(actor.userId(), key, hash, row.publicId, action, status, caseJson.write(data)));
         changed(cases.audit(actor.userId(), action, CandidateCaseService.hash(row.publicId.getBytes(StandardCharsets.UTF_8))));
         return new OperationResult<>(status, data);
     }
     private String requestHash(String key, String action, String id, Object body) {
         if (key == null || !key.matches("[A-Za-z0-9_-]{16,128}")) throw new IllegalArgumentException("Invalid operation key.");
-        return CandidateCaseService.hash((action + ":" + id + ":" + write(body)).getBytes(StandardCharsets.UTF_8));
+        return CandidateCaseService.hash((action + ":" + id + ":" + caseJson.write(body)).getBytes(StandardCharsets.UTF_8));
     }
     private String validId(String id) {
         if (id == null || !id.matches("[0-9A-HJKMNP-TV-Z]{26}")) throw new IllegalArgumentException("Invalid public ID."); return id;
@@ -323,11 +327,4 @@ public class ReviewCaseService {
         if (page < 1 || page > 100000 || size < 1 || size > 100) throw new IllegalArgumentException("Invalid pagination.");
     }
     private void changed(int rows) { if (rows != 1) throw CaseException.conflict(); }
-    private JsonNode read(String value) {
-        try { return value == null ? json.nullNode() : json.readTree(value); }
-        catch (Exception error) { throw CaseException.dependency(); }
-    }
-    private String write(Object value) {
-        try { return json.writeValueAsString(value); } catch (Exception error) { throw CaseException.dependency(); }
-    }
 }

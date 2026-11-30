@@ -10,21 +10,19 @@ Each feature page has its own file. Coordinate shared component or session-state
 | R04 | research/ResearchSubjects.vue |
 | R05 | research/ResearchModels.vue |
 | R06 | research/ResearchMetrics.vue |
-| V01 | reviewer/ReviewTasks.vue |
-| V02 | reviewer/ReviewTaskDetails.vue |
-| A01 | admin/AdminUsers.vue |
-| A02 | admin/AdminRoles.vue |
-| A03 | admin/ModelReleases.vue |
-| A04 | admin/FrozenProtocols.vue |
-| A05 | admin/ServiceHealth.vue |
-| A06 | admin/ProcessingFailures.vue |
-| A07 | admin/AuditLogs.vue |
+| V01 | reviewer/tasks/index.vue |
+| V02 | reviewer/tasks/detail.vue |
+| A01 | admin/users/index.vue |
+| A02 | admin/roles/index.vue |
+| A03 | admin/models/index.vue |
+| A04 | admin/protocols/index.vue |
+| A05 | admin/system-health/index.vue |
+| A06 | admin/failures/index.vue |
+| A07 | admin/audit/index.vue |
 
 ## Shared boundaries
 
-`WorkspaceNavigation.vue` owns common navigation. `RecordTable.vue` owns the shared searchable list, statuses and row actions. `RecordDrawer.vue` owns confirmation and detail panels. Page components consume the provider from `state/workspace.js` through `useWorkspace()`; they do not create separate copies of session records. App.vue creates a fresh provider for each application instance.
-
-The list-page files compose RecordTable intentionally. Change the corresponding page file for page-specific sections, and the shared table for behavior needed by all lists. Route additions require updates to `router/pages.js` and `router/pageComponents.js`. Demo fixtures stay in `api/demoFixtures.js`.
+Routes are declared in `router/index.js`. Research pages share `components/research/RecordTable.vue` and the `composables/useResearchWorkspace.js` provider; demo records live under `mock` and their session state under `store/modules`.
 
 ## Standalone CV workspace
 

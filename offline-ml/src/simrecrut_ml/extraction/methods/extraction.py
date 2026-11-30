@@ -1308,20 +1308,18 @@ def prepare_synthetic_photos(root: Path) -> dict:
     """
     import csv
     import hashlib
-    import json
     import random
     import re
     import time
     import urllib.request
     from collections import Counter, defaultdict
-    from concurrent.futures import ThreadPoolExecutor, as_completed
-    from pathlib import Path
+    from concurrent.futures import ThreadPoolExecutor
 
     import cv2
     import numpy as np
     import pyarrow as pa
     import pyarrow.parquet as pq
-    from PIL import Image, ImageDraw, ImageOps
+    from PIL import Image, ImageDraw
 
     destination = root / "datasets/raw/persona-fas"
     revision = "726d025dc1d187f553a3faff3e438d879e7a57e8"

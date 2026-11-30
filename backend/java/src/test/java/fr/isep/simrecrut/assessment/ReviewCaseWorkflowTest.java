@@ -11,7 +11,6 @@ import fr.isep.simrecrut.entity.assessment.*;
 import fr.isep.simrecrut.entity.identity.*;
 import fr.isep.simrecrut.mapper.assessment.*;
 import fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper.*;
-import fr.isep.simrecrut.mapper.identity.RoleMapper;
 import fr.isep.simrecrut.security.currentuser.AccountPrincipal;
 import fr.isep.simrecrut.service.assessment.*;
 import java.nio.file.Path;
@@ -81,6 +80,34 @@ class ReviewCaseWorkflowTest {
         service = new ReviewCaseService(db, f.db, f.roles, f.json, new PublicIdGenerator(), f.config, f.transactions);
     }
     @AfterEach void close() { f.worker.stop(); }
+
+    @Test void hrListReusesJobVersionButRechecksEachCaseAccess() {
+        var second = f.copy(row);
+        second.id = 11L; second.publicId = "01GGGGGGGGGGGGGGGGGGGGGGGG";
+        f.cases.put(second.publicId, second);
+        when(db.hrCases(2, "", 0, 20)).thenReturn(List.of(row, second));
+        when(db.hrAccess(11, 2)).thenReturn(true);
+        clearInvocations(f.db, db);
+        assertEquals(2, service.hrCases(actor, "", 1, 20).items().size());
+        verify(f.db, times(1)).job(1);
+        verify(db).hrAccess(10, 2); verify(db).hrAccess(11, 2);
+        when(db.hrAccess(11, 2)).thenReturn(false);
+        assertEquals(1, service.hrCases(actor, "", 1, 20).items().size());
+        verify(f.db, times(2)).job(1);
+    }
+
+    @Test void ml39AssignmentFreezesVersionedResearchRubricWithoutExposingScores() throws Exception {
+        var configuration = new CaseConfiguration(f.json, directory.toString(), directory.toString());
+        ((ObjectNode) f.bundle.schema()).set("reviewProtocol", configuration.ml39ReviewProtocol());
+        var request = new AssignReviewsRequest(List.of(new Assignment(reviewerId, "INSTRUCTED_BIAS")));
+        service.assign(actor, caseId, key(), request);
+        HumanReview saved = reviews.values().iterator().next();
+        JsonNode frozen = f.json.readTree(saved.protocolText);
+        assertEquals("ml39-human-review-v1", frozen.path("reviewProtocolVersion").asText());
+        assertEquals(0.08, frozen.at("/rubric/effects/REFERRAL/YES").asDouble());
+        assertTrue(saved.instruction.contains("mandatory"));
+        assertFalse(saved.protocolText.contains("acceptanceScore"));
+    }
 
     @Test void hrDetailRequiresCurrentCaseAccess() {
         when(db.hrAccess(10, 2)).thenReturn(false);

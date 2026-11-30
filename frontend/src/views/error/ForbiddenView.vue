@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router'
 import { ElButton } from 'element-plus'
 import StatusLayout from '../../layouts/StatusLayout.vue'
 import illustration from '../../assets/access-denied-illustration.svg'
+import { demoMode } from '../../config/runtime.js'
 
 const router = useRouter()
 
@@ -32,8 +33,8 @@ function returnToPreviousPage() {
 
         <div class="workspace-note">
           <span>{{ $t("Available workspace") }}</span>
-          <strong>{{ $t("Demo dashboard") }}</strong>
-          <p>{{ $t("This frontend demo has no real permission checks.") }}</p>
+          <strong>{{ $t(demoMode ? 'Demo dashboard' : 'Dashboard') }}</strong>
+          <p>{{ $t(demoMode ? 'This frontend demo has no real permission checks.' : 'Your account does not have access to this page. Return to your workspace to continue.') }}</p>
         </div>
 
         <div class="navigation-actions">

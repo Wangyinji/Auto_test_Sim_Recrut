@@ -34,6 +34,7 @@ public class CandidateCaseService {
     private final CandidateCaseMapper db;
     private final RoleMapper roles;
     private final ObjectMapper json;
+    private final CaseJson caseJson;
     private final PublicIdGenerator ids;
     private final CaseFileStore files;
     private final CaseConfiguration configuration;
@@ -55,6 +56,7 @@ public class CandidateCaseService {
             CasePredictionGateway predictions, PlatformTransactionManager transactions,
             @Value("${simrecrut.cases.protocol-version:}") String protocolCode) {
         this.db = db; this.roles = roles; this.json = json; this.ids = ids; this.files = files;
+        this.caseJson = new CaseJson(json);
         this.configuration = configuration; this.matching = matching; this.predictions = predictions;
         this.tx = new TransactionTemplate(transactions); this.protocolCode = protocolCode;
     }
@@ -80,9 +82,16 @@ public class CandidateCaseService {
     @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:case:list')")
     public CasePage list(AccountPrincipal actor, int page, int size) {
         if (page < 1 || page > 100000 || size < 1 || size > 100) throw new IllegalArgumentException("Invalid pagination.");
-        return tx.execute(ignored -> new CasePage(db.list(actor.userId(), (page - 1) * size, size).stream()
-                .map(row -> new CaseSummary(row.publicId, job(row).title, row.processingStatus,
-                        row.humanStatus, row.createdAt, row.purgeAfter)).toList(), db.count(actor.userId()), page, size));
+        return tx.execute(ignored -> {
+            boolean resultsAllowed = roles.findPermissionCodesByUserId(actor.userId()).contains("simrecrut:case:results");
+            Map<Long, JobVersion> jobs = new HashMap<>();
+            return new CasePage(db.list(actor.userId(), (page - 1) * size, size).stream().map(row -> {
+                JobVersion job = jobs.computeIfAbsent(row.jobVersionId, ignoredId -> job(row));
+                return new CaseSummary(row.publicId, job.title, row.processingStatus, row.humanStatus,
+                        row.createdAt, row.purgeAfter, job.versionNo, row.uploadedAt,
+                        resultsAllowed && "AUTOMATED_COMPLETE".equals(row.processingStatus) ? historySummary(row) : null);
+            }).toList(), db.count(actor.userId()), page, size);
+        });
     }
 
     @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:case:list')")
@@ -154,7 +163,7 @@ public class CandidateCaseService {
     public ReviewDraft draft(AccountPrincipal actor, String id) {
         return tx.execute(ignored -> {
             AssessmentCase row = owned(actor, db.find(validId(id)), false); state(row, "REVIEW_REQUIRED");
-            JsonNode draft = read(row.draftJson);
+            JsonNode draft = caseJson.read(row.draftJson);
             List<String> unresolved = matching.unresolved(draft, job(row), requirements(row), bundle(row), currentMonth());
             return new ReviewDraft(id, row.revisionNo, draft.path("professional"), strings(draft.path("confirmedAbsent")),
                     unresolved, strings(draft.path("warnings")));
@@ -165,9 +174,9 @@ public class CandidateCaseService {
     public OperationResult<JsonNode> saveDraft(AccountPrincipal actor, String id, String key, UpdateDraftRequest body) {
         return mutation(actor, key, id, "EDIT", body, row -> {
             state(row, "REVIEW_REQUIRED"); revision(row, body.revision());
-            row.draftJson = matching.draft(body.professional(), body.confirmedAbsent(), read(row.draftJson)).toString();
+            row.draftJson = matching.draft(body.professional(), body.confirmedAbsent(), caseJson.read(row.draftJson)).toString();
             if (modelInputs != null && bundle(row).protocol().dimensionCount() == 39) {
-                modelInputs.refresh(row, read(row.draftJson).path("professional"));
+                modelInputs.refresh(row, caseJson.read(row.draftJson).path("professional"));
             }
             save(row); return new Applied(row, 200, action(row));
         });
@@ -209,7 +218,7 @@ public class CandidateCaseService {
         return mutation(actor, key, id, "CONFIRM", body, row -> {
             state(row, "REVIEW_REQUIRED"); revision(row, body.revision());
             if (!Boolean.TRUE.equals(body.confirmed())) throw new IllegalArgumentException("Explicit confirmation is required.");
-            JsonNode draft = read(row.draftJson); CaseConfiguration.Bundle bundle = bundle(row);
+            JsonNode draft = caseJson.read(row.draftJson); CaseConfiguration.Bundle bundle = bundle(row);
             String referenceMonth = currentMonth();
             matching.calculate(draft, job(row), requirements(row), bundle, referenceMonth);
             changed(db.insertSnapshot(row.id, bundle.protocol().schemaVersion(), draft.path("professional").toString()));
@@ -317,7 +326,7 @@ public class CandidateCaseService {
     private OperationResult<JsonNode> mutation(AccountPrincipal actor, String key, String id, String action,
             Object payload, Function<AssessmentCase, Applied> work) {
         if (key == null || !key.matches("[A-Za-z0-9_-]{16,128}")) throw new IllegalArgumentException("Invalid Idempotency-Key.");
-        String hash = hash((action + ":" + id + ":" + write(payload)).getBytes(StandardCharsets.UTF_8));
+        String hash = hash((action + ":" + id + ":" + caseJson.write(payload)).getBytes(StandardCharsets.UTF_8));
         return tx.execute(ignored -> {
             authorize(actor, action);
             Receipt previous = db.receipt(actor.userId(), key);
@@ -328,7 +337,7 @@ public class CandidateCaseService {
                         || !id.isEmpty() && !previous.casePublicId().equals(id)) throw CaseException.conflict();
                 if (!action.equals("DELETE")) owned(actor, id.isEmpty() ? db.lock(previous.casePublicId()) : row, false);
                 else if (row != null) owned(actor, row, true);
-                return new OperationResult<>(previous.httpStatus(), read(previous.responseJson()));
+                return new OperationResult<>(previous.httpStatus(), caseJson.read(previous.responseJson()));
             }
             if (!id.isEmpty()) owned(actor, row, action.equals("DELETE"));
             Applied applied = work.apply(row);
@@ -339,8 +348,24 @@ public class CandidateCaseService {
         });
     }
 
+    @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:case:edit')")
+    public OperationResult<JsonNode> grantResearch(AccountPrincipal actor, String id, String key, ResearchAccessRequest body) {
+        if (!Boolean.TRUE.equals(body.confirmed())) throw new IllegalArgumentException("Explicit research sharing confirmation is required.");
+        return mutation(actor, key, id, "RESEARCH_ACCESS", body, row -> {
+            if (row.confirmedAt == null) throw new IllegalArgumentException("Confirm the case before sharing it.");
+            Long recipient = db.researchRecipient(body.username().trim());
+            if (recipient == null || recipient == actor.userId()) {
+                throw new IllegalArgumentException("Choose an active, verified researcher account.");
+            }
+            db.grantResearch(row.id, recipient, actor.userId(), row.purgeAfter);
+            return new Applied(row, 200, json.createObjectNode().put("caseId", id)
+                    .put("username", body.username().trim()).put("status", "GRANTED")
+                    .put("expiresAt", row.purgeAfter.toString()));
+        });
+    }
+
     private void authorize(AccountPrincipal actor, String action) {
-        String permission = switch (action) { case "ATTRIBUTES", "EDIT", "MODEL_INPUTS" -> "edit"; case "RETRY" -> "run";
+        String permission = switch (action) { case "ATTRIBUTES", "EDIT", "MODEL_INPUTS", "RESEARCH_ACCESS" -> "edit"; case "RETRY" -> "run";
             case "FROM_RESUME" -> "upload";
             default -> action.toLowerCase(Locale.ROOT); };
         if (actor == null || db.lockActor(actor.userId(), actor.securityVersion()) == null
@@ -365,14 +390,33 @@ public class CandidateCaseService {
         JobVersion job = db.job(row.jobVersionId); if (job == null) throw CaseException.dependency(); return job;
     }
     private JsonNode requirements(AssessmentCase row) {
-        ArrayNode values = json.createArrayNode(); db.requirements(row.jobVersionId).forEach(s -> values.add(read(s))); return values;
+        ArrayNode values = json.createArrayNode(); db.requirements(row.jobVersionId).forEach(s -> values.add(caseJson.read(s))); return values;
     }
     private JsonNode snapshot(AssessmentCase row) {
-        ObjectNode result = json.createObjectNode(); result.set("professional", read(db.snapshot(row.id)));
-        result.set("confirmedAbsent", read(row.confirmedAbsentJson)); return result;
+        ObjectNode result = json.createObjectNode(); result.set("professional", caseJson.read(db.snapshot(row.id)));
+        result.set("confirmedAbsent", caseJson.read(row.confirmedAbsentJson)); return result;
+    }
+    private JsonNode historySummary(AssessmentCase row) {
+        ObjectNode summary = json.createObjectNode();
+        String[] methods = {"PROFESSIONAL", "NEUTRAL", "BIASED"};
+        String[] fields = {"objective", "neutral", "biased"};
+        for (int index = 0; index < methods.length; index++) {
+            JsonNode result = saved(row, methods[index]);
+            JsonNode score = result == null ? null : result.get(index == 0 ? "displayScore" : "acceptanceScore");
+            if (score != null && score.isNumber() && Double.isFinite(score.asDouble())
+                    && score.asDouble() >= 0 && score.asDouble() <= (index == 0 ? 100 : 1)) summary.set(fields[index], score);
+        }
+        summary.put("standardHuman", "Not assigned").put("instructedBiasHuman", "Not assigned");
+        for (Human human : db.humans(row.id)) {
+            String value = "SUBMITTED".equals(human.status())
+                    ? (("Accept".equals(human.decision()) || "Reject".equals(human.decision())) && human.reason() != null
+                        && !human.reason().isBlank() ? human.decision() : "Unavailable") : "Pending";
+            summary.put("STANDARD".equals(human.conditionType()) ? "standardHuman" : "instructedBiasHuman", value);
+        }
+        return summary;
     }
     private JsonNode saved(AssessmentCase row, String method) {
-        String data = db.savedResult(row.id, method); return data == null ? null : read(data);
+        String data = db.savedResult(row.id, method); return data == null ? null : caseJson.read(data);
     }
     private JsonNode publicObjective(JsonNode result) {
         if (result == null) return null;
@@ -407,13 +451,6 @@ public class CandidateCaseService {
     }
     private List<String> strings(JsonNode values) {
         List<String> out = new ArrayList<>(); values.forEach(v -> out.add(v.asText())); return out;
-    }
-    private JsonNode read(String data) {
-        try { return data == null ? json.nullNode() : json.readTree(data); }
-        catch (Exception exception) { throw CaseException.dependency(); }
-    }
-    private String write(Object data) {
-        try { return json.writeValueAsString(data); } catch (Exception exception) { throw CaseException.dependency(); }
     }
     public static String hash(byte[] data) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data)); }

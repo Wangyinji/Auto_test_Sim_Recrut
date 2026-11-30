@@ -21,7 +21,6 @@ import javax.imageio.ImageIO;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.*;
-import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import fr.isep.simrecrut.service.resume.ResumeException;
@@ -35,9 +34,18 @@ public class ResumeService {
   final Map<String, Future<?>> tasks = new ConcurrentHashMap<>();
   final ExecutorService executor = Executors.newFixedThreadPool(2);
   static final Set<String> VISUAL = Set.of(".pdf", ".png", ".jpg", ".jpeg", ".webp");
-  static final String SCHEMA = "simrecrut-professional-v1", PROMPT = "local-rules-v2";
+  static final String SCHEMA = "simrecrut-professional-v1", PROMPT = "deepseek-cv-v1";
 
   Clock clock = Clock.systemUTC();
+
+  /**
+   * Extract reviewable facts from a PDF with the DeepSeek client used by simulations, so library CVs
+   * carry the same catalogue codes. UserResumeServices supplies the configured extraction.
+   */
+  ObjectNode extractFacts(byte[] pdf) throws Exception {
+    throw new ResumeException(ResumeException.Reason.UNAVAILABLE, "CV extraction is not configured.");
+  }
+
   String now() {
     return clock.instant().toString();
   }
@@ -309,50 +317,17 @@ public class ResumeService {
     Facts.require(
         bytes.length > 0 && bytes.length <= 10 * 1024 * 1024,
         "File size must be between 1 byte and 10 MB.");
-    String text = "";
-    Integer pages = null;
-    if (ext.equals(".pdf")) {
-      try (PDDocument pdf = Loader.loadPDF(bytes)) {
-        Facts.require(!pdf.isEncrypted(), "Encrypted PDFs are not supported.");
-        pages = pdf.getNumberOfPages();
-        Facts.require(pages >= 1 && pages <= 20, "PDFs must contain 1–20 pages.");
-      } catch (java.io.IOException error) {
-        // Invalid input is a file error, not a temporary service failure.
-        throw new IllegalArgumentException("The PDF is invalid or password-protected. Choose a readable, unencrypted PDF.");
-      }
-    } else if (VISUAL.contains(ext)) {
-      BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
-      Facts.require(image != null, "Unsupported or invalid image. Use PNG or JPEG.");
-      pages = 1;
-    } else if (ext.equals(".docx")) {
-      try (XWPFDocument doc = new XWPFDocument(new ByteArrayInputStream(bytes))) {
-        StringBuilder b = new StringBuilder();
-        doc.getParagraphs().forEach(p -> b.append(p.getText()).append('\n'));
-        doc.getTables()
-            .forEach(
-                t ->
-                    t.getRows()
-                        .forEach(
-                            r ->
-                                r.getTableCells()
-                                    .forEach(c -> b.append(c.getText()).append(" | "))));
-        text = b.toString();
-      }
-    } else if (ext.equals(".txt")) {
-      try {
-        text =
-            StandardCharsets.UTF_8
-                .newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .decode(java.nio.ByteBuffer.wrap(bytes))
-                .toString();
-      } catch (CharacterCodingException e) {
-        text = new String(bytes, Charset.forName("GB18030"));
-      }
-      text = text.replaceFirst("^\\uFEFF", "");
-    } else throw new IllegalArgumentException("Supported formats: PDF, images, DOCX, and TXT.");
-    Facts.require(VISUAL.contains(ext) || !text.isBlank(), "The file contains no readable text.");
-    Facts.require(text.length() <= 60000, "Resume text exceeds 60,000 characters.");
+    Facts.require(ext.equals(".pdf"), "Only PDF CVs are supported.");
+    int pages;
+    try (PDDocument pdf = Loader.loadPDF(bytes)) {
+      Facts.require(!pdf.isEncrypted(), "Encrypted PDFs are not supported.");
+      pages = pdf.getNumberOfPages();
+      Facts.require(pages >= 1 && pages <= 20, "PDFs must contain 1–20 pages.");
+    } catch (java.io.IOException error) {
+      // Invalid input is a file error, not a temporary service failure.
+      throw new IllegalArgumentException("The PDF is invalid or password-protected. Choose a readable, unencrypted PDF.");
+    }
+    // Text is read during extraction, so an imported PDF stores no plain text.
     String displayName = displayName(body.path("displayName").asText(""), name);
     String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
     List<ObjectNode> exists = query("SELECT id FROM resumes WHERE sha256=?", hash);
@@ -374,8 +349,8 @@ public class ResumeService {
           ext,
           bytes.length,
           pages,
-          text,
-          redact(text),
+          "",
+          "",
           "UPLOADED",
           Facts.empty().toString(),
           now(),
@@ -500,21 +475,20 @@ public class ResumeService {
     requireState(row.path("confirmed").asInt() == 0, "Confirmed facts are immutable.");
     requireState(originalAvailable(row), "The temporary original was removed after cloud confirmation.");
     requireState(!processing.contains(id),"The resume is being processed.");
-    patch(id,fields("status","EXTRACTING","confirmed",0,"revision",row.path("revision").asInt()+1,"error",null,"model_name","local-rules-v2"));
+    patch(id,fields("status","EXTRACTING","confirmed",0,"revision",row.path("revision").asInt()+1,"error",null,"model_name",PROMPT));
     processing.add(id);
     FutureTask<Void> task = new FutureTask<>(()->{
       try {
-        ObjectNode draft = new fr.isep.simrecrut.integration.pdf.LocalResumeCleaner().cleanWithProfile(
-            row.path("filename").asText(), Files.readAllBytes(originalPath(row)));
-        draft.remove(List.of("schemaVersion", "cleanerVersion", "status"));
-        draft = Facts.validate(draft);
+        ObjectNode draft = extractFacts(Files.readAllBytes(originalPath(row)));
+        String version = draft.path("extractionVersion").asText(PROMPT);
+        draft = Facts.validate(draft.without("extractionVersion"));
         String text = row.path("redacted_text").asText();
         synchronized (this) {
           row(id); // Recheck retention before an asynchronous task writes its result.
-          patch(id,fields("redacted_text",redact(text),"draft",draft.toString(),"status","REVIEW_REQUIRED","confirmed",0,"error",null));
+          patch(id,fields("redacted_text",redact(text),"draft",draft.toString(),"status","REVIEW_REQUIRED","confirmed",0,"error",null,"model_name",version));
         }
       } catch(Exception e) {
-        try { synchronized (this) { row(id); patch(id,fields("status","FAILED","error",e instanceof IllegalArgumentException?e.getMessage():"Local parsing or OCR failed. Check the local OCR installation or use manual entry.")); } } catch(Exception ignored){}
+        try { synchronized (this) { row(id); patch(id,fields("status","FAILED","error",e instanceof IllegalArgumentException || e instanceof ResumeException || e instanceof fr.isep.simrecrut.service.assessment.CaseException || e instanceof fr.isep.simrecrut.service.job.JobException?e.getMessage():"CV extraction failed. Retry later or upload another PDF.")); } } catch(Exception ignored){}
       } finally{processing.remove(id); tasks.remove(id);}
     }, null);
     tasks.put(id, task);

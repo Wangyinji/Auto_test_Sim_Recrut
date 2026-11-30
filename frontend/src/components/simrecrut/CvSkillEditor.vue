@@ -1,4 +1,5 @@
 <script setup>
+import { ElButton, ElInput } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../../i18n/index.js'
 const props = defineProps({ items: { type: Array, default: () => [] }, locked: Boolean, error: String,

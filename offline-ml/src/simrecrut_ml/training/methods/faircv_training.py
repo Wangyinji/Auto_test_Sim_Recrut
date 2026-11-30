@@ -790,8 +790,6 @@ def _check_masks(model, inputs: list[np.ndarray], mode: str) -> np.ndarray:
 
 
 def _check_full_model(model, inputs, mode):
-    from tensorflow import keras
-
     if model.get_layer("fasttext").trainable:
         raise ValueError("The pretrained word vectors must remain frozen.")
     if model.get_layer("face_projection").trainable != (mode == "biased"):

@@ -169,8 +169,19 @@ class CaseTestSupport {
         when(predictions.predict(anyString(), any(), any(), any(), any())).thenAnswer(i -> prediction(i.getArgument(0), i.getArgument(1)));
         service = new CandidateCaseService(db, roles, json, new PublicIdGenerator(), files, config, engine, predictions, transactions, "");
         worker = new CandidateCaseWorker(db, json, files,
-                new DeepSeekCvFactExtractionClient(json, new LocalResumeCleaner(), "local", "", "", "deepseek-flash"),
+                new DeepSeekCvFactExtractionClient(json, new LocalResumeCleaner(), "deepseek-flash", body -> extractionReply()),
                 engine, config, predictions, new PublicIdGenerator(), transactions);
+    }
+    /** A fixed provider reply: one catalogue skill quoted from the "Skills Java" test PDFs. */
+    DeepSeekCvFactExtractionClient.Response extractionReply() {
+        ObjectNode professional = json.createObjectNode();
+        professional.putArray("skills").addObject().put("skillCode", "Java")
+                .putObject("evidence").put("page", 1).put("text", "Java").put("source", "EXTRACTED");
+        for (String group : List.of("experience", "education", "languages", "projects")) professional.putArray(group);
+        ObjectNode reply = json.createObjectNode();
+        reply.putArray("choices").addObject().put("finish_reason", "stop").putObject("message")
+                .put("content", json.createObjectNode().set("professional", professional).toString());
+        return new DeepSeekCvFactExtractionClient.Response(200, reply.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
     AssessmentCase copy(AssessmentCase row) { return row == null ? null : json.convertValue(row, AssessmentCase.class); }
     LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }

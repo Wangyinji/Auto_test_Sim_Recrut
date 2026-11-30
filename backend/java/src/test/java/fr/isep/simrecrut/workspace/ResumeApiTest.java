@@ -15,10 +15,14 @@ import fr.isep.simrecrut.application.resume.ResumeApplicationService;
 import fr.isep.simrecrut.config.SecurityConfig;
 import fr.isep.simrecrut.controller.resume.ResumeController;
 import fr.isep.simrecrut.controller.resume.ResumeExceptionHandler;
+import fr.isep.simrecrut.integration.deepseek.DeepSeekCvFactExtractionClient;
+import fr.isep.simrecrut.integration.pdf.LocalResumeCleaner;
+import fr.isep.simrecrut.service.job.JobService;
 import fr.isep.simrecrut.security.authentication.AuthenticationErrorHandler;
 import fr.isep.simrecrut.security.authentication.JwtSessionAuthenticationConverter;
 import fr.isep.simrecrut.security.currentuser.AccountPrincipal;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -41,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -120,6 +125,17 @@ class ResumeApiTest {
             document.save(output);
             return output.toByteArray();
         }
+    }
+
+    private static DeepSeekCvFactExtractionClient.Response javaSkillReply() {
+        ObjectNode professional = JSON.createObjectNode();
+        professional.putArray("skills").addObject().put("skillCode", "Java")
+                .putObject("evidence").put("page", 1).put("text", "Java").put("source", "EXTRACTED");
+        for (String group : new String[] {"experience", "education", "languages", "projects"}) professional.putArray(group);
+        ObjectNode reply = JSON.createObjectNode();
+        reply.putArray("choices").addObject().put("finish_reason", "stop").putObject("message")
+                .put("content", JSON.createObjectNode().set("professional", professional).toString());
+        return new DeepSeekCvFactExtractionClient.Response(200, reply.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private static ObjectNode importBody() throws Exception {
@@ -292,8 +308,21 @@ class ResumeApiTest {
             ResumeApplicationService.class, LocalResumeGateway.class, AuthenticationErrorHandler.class})
     static class TestConfiguration {
 
-        @Bean UserResumeServices users(DataSource source) {
-            return new UserResumeServices(directory.toString(), source);
+        @Bean UserResumeServices users(DataSource source, ObjectProvider<DeepSeekCvFactExtractionClient> extraction,
+                ObjectProvider<JobService> jobs) {
+            return new UserResumeServices(directory.toString(), source, extraction, jobs);
+        }
+        /** Library extraction without network access: the provider always quotes the "Java" skill. */
+        @Bean DeepSeekCvFactExtractionClient extraction() {
+            return new DeepSeekCvFactExtractionClient(JSON, new LocalResumeCleaner(), "deepseek-flash", body -> javaSkillReply());
+        }
+        @Bean JobService jobs() throws Exception {
+            JobService jobs = mock(JobService.class);
+            when(jobs.activeCatalogue()).thenReturn(JSON.readTree("""
+                {"skillCodes":["Java","Docker"],"roleFamilyCodes":[],"degreeLevelCodes":[],"subjectCodes":[],
+                "languageCodes":[],"languageLevelCodes":[],"conditionCodes":[]}
+                """));
+            return jobs;
         }
         @Bean DataSource dataSource() { return mock(DataSource.class); }
         @Bean ObjectMapper objectMapper() { return JSON; }
