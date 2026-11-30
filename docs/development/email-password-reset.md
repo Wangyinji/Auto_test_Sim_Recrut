@@ -12,7 +12,7 @@ The login screen now links to /forgot-password. Recovery requires a registered a
 
 ## Gmail configuration
 
-Place the shared private file named simrecrut-gmail.private.env on each teammate's Desktop. The backend reads its SMTP settings before creating the mail sender; these values override older SMTP values in the root .env. Database and other settings still come from the root .env or environment.
+Put the SMTP settings in the root `.env`, next to the database and other settings. There is no separate Desktop mail file any more. Share the filled `.env` only with authorized teammates and never commit it.
 
 ```text
 SMTP_HOST=smtp.gmail.com
@@ -21,11 +21,11 @@ SMTP_USERNAME=your-sender@gmail.com
 SMTP_PASSWORD=your-google-app-password
 ```
 
-Use a Google app password after enabling two-step verification, not the normal Google account password. SMTP_FROM is optional and defaults to SMTP_USERNAME. The sender must have permission to send as that address. Gmail uses authenticated STARTTLS with TLS required. Restart the backend after changing the file. The runtime must be able to connect to Google's SMTP server.
+Use a Google app password after enabling two-step verification, not the normal Google account password. SMTP_FROM is optional and defaults to SMTP_USERNAME. The sender must have permission to send as that address. Gmail uses authenticated STARTTLS with TLS required. Keep `SMTP_AUTH=true` and `SMTP_STARTTLS=true` for Gmail. Restart the backend after changing the file. The runtime must be able to connect to Google's SMTP server.
 
-The sender's mailbox and application password must be supplied by its owner. Keep the private file outside the repository and share it only with authorized teammates. It is not embedded in frontend code, logs or documents. See [Google app-password instructions](https://support.google.com/mail/answer/185833).
+The sender's mailbox and application password must be supplied by its owner. The root `.env` is ignored by Git; share it only with authorized teammates. It is not embedded in frontend code, logs or documents. See [Google app-password instructions](https://support.google.com/mail/answer/185833).
 
-The PowerShell launcher resolves the Windows Desktop folder, including redirected OneDrive desktops. Direct IDE or JAR launches default to user.home/Desktop; set SIMRECRUT_MAIL_FILE to the actual file path if that desktop is redirected. The loader accepts only the five SMTP settings and treats their values literally. If the desktop file is missing, existing environment/root .env settings remain available; without sender credentials, email verification stays disabled.
+The launch scripts load the root `.env` into the backend environment. A direct IDE or JAR launch must receive the same variables from the IDE run configuration or the shell. Without sender credentials, email verification stays disabled.
 
 ## API and recovery behavior
 

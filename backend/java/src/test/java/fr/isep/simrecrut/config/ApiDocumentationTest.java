@@ -42,8 +42,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 /** Generates documentation from actual controllers without database, mail or external-service calls. */
 @SpringBootTest(classes = ApiDocumentationTest.DocumentationApplication.class, properties = {
         "spring.profiles.active=api-documentation-test", "springdoc.api-docs.enabled=true",
-        "springdoc.swagger-ui.enabled=true", "management.endpoint.health.validate-group-membership=false",
-        "SIMRECRUT_MAIL_FILE=__missing_documentation_test_mail__.env"})
+        "springdoc.swagger-ui.enabled=true", "management.endpoint.health.validate-group-membership=false"})
 @AutoConfigureMockMvc
 class ApiDocumentationTest {
     @Autowired MockMvc mvc;
@@ -229,8 +228,7 @@ class ApiDocumentationTest {
 
 @SpringBootTest(classes = ApiDocumentationTest.DocumentationApplication.class, properties = {
         "spring.profiles.active=api-documentation-test", "springdoc.api-docs.enabled=false",
-        "springdoc.swagger-ui.enabled=false", "management.endpoint.health.validate-group-membership=false",
-        "SIMRECRUT_MAIL_FILE=__missing_documentation_test_mail__.env"})
+        "springdoc.swagger-ui.enabled=false", "management.endpoint.health.validate-group-membership=false"})
 @AutoConfigureMockMvc
 class ApiDocumentationDisabledTest {
     @Autowired MockMvc mvc;
