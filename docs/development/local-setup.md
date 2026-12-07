@@ -71,6 +71,52 @@ training environment and saved models are separate from the online service.
 
 ## Connected frontend
 
+### Windows startup with SMTP disabled
+
+The root `start-simrecrut.cmd` starts the connected frontend, Java backend and
+local inference service, then waits for their readiness checks. Stop them with
+`stop-simrecrut.cmd`. The stop script targets only recorded processes and any
+Redis container started by this checkout; it preserves database records and
+model files.
+
+Mail is disabled by default. Keep `SMTP_ENABLED=false` in the root `.env` on a
+host without SMTP access; enable it explicitly with `SMTP_ENABLED=true` only
+when SMTP delivery is available.
+Existing accounts can still sign in. Registration codes and password-reset
+codes return an unavailable-service response without sending mail. Password
+recovery reports `emailEnabled=false`. This switch does not bypass email
+verification or create accounts without a code. Set the same environment
+variable in Render when disabling mail there.
+
+`INFERENCE_PYTHON` can point to an existing Python 3.12 executable with the
+dependencies from `backend/inference/requirements.txt`. Both verified model
+packages must exist under `model_artifacts`; configuring inference credentials
+alone does not install model weights. A configured `REDIS_CONTAINER` names an
+existing Redis container whose published port matches `REDIS_PORT`. Start Docker
+Desktop before the launcher when using this option. Without that option, the
+launcher uses the existing native Redis installation.
+
+For an isolated local database, `MYSQL_CONTAINER` can name an existing MySQL
+container with a loopback JDBC URL and explicit published port, for example
+`jdbc:mysql://127.0.0.1:13306/simrecrut_ml`. The launcher starts that container
+when its port is closed and records it for `stop-local.ps1`. It does not create
+the database or reset its credentials. Keep a private backup of the cloud
+configuration, and use separate `SIMRECRUT_DATA_DIR`, `CASE_WORKSPACE_PATH` and
+`MODEL_INPUTS_PATH` directories when switching databases. Workers sharing a
+database can claim each other's tasks even when their files are stored on
+different computers; an isolated database avoids this interference.
+
+Choose a free `JAVA_PORT` in `.env` if another application occupies the default
+8081. The frontend proxy follows this value automatically. Keep `JAVA_HOME`,
+`TESSDATA_PATH` and any JDBC trust-store file URL valid on the current computer;
+do not disable TLS verification to work around a missing certificate file.
+
+For three-method assessments, create jobs with the configured current matching
+rule and compatible frozen protocol. Legacy job versions can have incompatible
+rules and should not be used to validate the current model workflow. DeepSeek
+facts still require valid source evidence; an extraction rejected for mismatched
+evidence must be reviewed or retried rather than accepted as model input.
+
 Start Java with its database, Redis, JWT signing key and mail settings configured.
 Flyway V5 grants the Candidate resume permissions. Registration sends a real
 email verification code, so use an address you control. The frontend never

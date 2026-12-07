@@ -98,13 +98,25 @@ public final class CvProfileExtractor {
         return Pattern.compile("(?iu)^(?:" + names + ")\\s*[:：]?\\s*(.*)$");
     }
 
-    public record Line(int page, String text) { }
+    public record Line(int page, String text, boolean sectionBoundary) {
+        public Line(int page, String text) { this(page, text, false); }
+    }
 
     /** Extract from PDF pages; the photo is read from embedded images on the first two pages. */
     public ObjectNode extract(List<LocalResumeCleaner.PdfPage> pages, byte[] pdf) {
         List<Line> lines = new ArrayList<>();
         for (var page : pages) for (String raw : page.text().split("\\R")) lines.add(new Line(page.number(), raw));
-        ObjectNode result = extract(lines);
+        List<Line> sectionLines = lines;
+        if (pdf != null) {
+            try {
+                sectionLines = CvSectionReadingOrder.read(pdf, pages, text ->
+                        OTHER_HEADING.matcher(trimHeading(text)).matches()
+                        || SECTIONS.values().stream().anyMatch(pattern -> pattern.matcher(text).matches() && heading(text)));
+            } catch (java.io.IOException error) {
+                // Retain already extracted text if optional layout recovery is unavailable.
+            }
+        }
+        ObjectNode result = extract(lines, sectionLines);
         ObjectNode photo = JsonNodeFactory.instance.objectNode().put("fieldCode", "PHOTO");
         String image = pdf == null ? null : photo(pdf);
         photo.put("value", image == null ? "NO" : "YES");
@@ -124,6 +136,10 @@ public final class CvProfileExtractor {
     }
 
     ObjectNode extract(List<Line> lines) {
+        return extract(lines, lines);
+    }
+
+    private ObjectNode extract(List<Line> lines, List<Line> sectionLines) {
         ObjectNode result = JsonNodeFactory.instance.objectNode();
         ArrayNode personal = result.putArray("personal");
         ArrayNode other = result.putArray("other");
@@ -226,7 +242,7 @@ public final class CvProfileExtractor {
                 "CITY", "COUNTRY", "LINKEDIN", "GITHUB", "WEBSITE", "NATIONALITY", "DATE_OF_BIRTH")) {
             if (found.containsKey(field)) personal.add(found.get(field));
         }
-        sections(lines, other);
+        sections(sectionLines, other);
         return result;
     }
 
@@ -235,6 +251,7 @@ public final class CvProfileExtractor {
         Map<String, Integer> counts = new LinkedHashMap<>();
         Set<String> seen = new HashSet<>();
         for (Line line : lines) {
+            if (line.sectionBoundary()) { current = null; continue; }
             String text = BULLET.matcher(line.text()).replaceFirst("").strip();
             if (text.isEmpty()) continue;
             String heading = trimHeading(text);

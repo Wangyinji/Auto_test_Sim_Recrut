@@ -22,6 +22,10 @@
 **/.coverage
 **/*.egg-info/
 *.log
+/output/
+/.archify/
+# pnpm-lock.yaml is the frontend's canonical dependency lockfile.
+/frontend/package-lock.json
 
 # Restricted live files and local research output.
 /runtime/cases/*
@@ -78,3 +82,7 @@ saved_model.pbtxt
 /out/
 
 /runtime/model-inputs/
+/runtime/resumes-local-rehearsal/
+/runtime/cases-local-rehearsal/
+/runtime/model-inputs-local-rehearsal/
+/runtime/certs/aiven-trust.jks

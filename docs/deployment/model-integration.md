@@ -42,6 +42,19 @@ email-code, internal inference and model download credentials. A verified
 local copy of both packages can start with an empty `MODEL_BUNDLE_TOKEN`.
 Start Docker Desktop, then run this command from the repository root.
 
+When the same root `.env` also serves a native backend connected to a cloud
+database, keep its `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`. Set
+`LOCAL_MYSQL_PASSWORD` for the Compose application account and
+`MYSQL_ROOT_PASSWORD` for the Compose root account. Without a separate local
+password, Compose falls back to `DB_PASSWORD`. Existing MySQL volumes retain
+their original credentials; changing environment values does not reset them.
+Use the existing volume's credentials rather than deleting its data.
+
+Mail is disabled by default. Keep `SMTP_ENABLED=false` to test with existing
+accounts without SMTP. Set it to true explicitly to enable the isolated Mailpit
+test mailbox. Stop the native local stack before starting this Compose stack;
+both publish inference on port 18000.
+
 ```powershell
 docker compose --env-file .env -f deploy/compose.integration.yaml up --build -d
 ```

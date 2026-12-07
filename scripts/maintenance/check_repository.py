@@ -22,8 +22,10 @@ BINARY_SUFFIXES = {
 MARKDOWN_EXCEPTIONS = {"README.md", "offline-ml/datasets/raw/data-sources.md"}
 # User-facing integration reports are intentionally written in Chinese.
 CHINESE_REPORTS = {
+    "docs/demo-guide-zh.md",
     "docs/development/page-api-integration.md",
     "docs/development/page-buttons-business-test.md",
+    "docs/testing/final-project-test-notes-zh.md",
 }
 FRONTEND_MESSAGES = "frontend/src/i18n/messages.json"
 CHINESE_API_MESSAGES = "backend/java/src/main/resources/i18n/messages_zh.properties"

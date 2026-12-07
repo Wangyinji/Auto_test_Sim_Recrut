@@ -1,11 +1,13 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElAlert, ElButton, ElCheckbox, ElDialog, ElInput, ElSkeleton } from 'element-plus'
+import { ElAlert, ElButton, ElCheckbox, ElDialog, ElInput, ElRadioButton, ElRadioGroup, ElSkeleton } from 'element-plus'
 import CandidateLayout from '../../../layouts/CandidateLayout.vue'
 import CaseProgressStepper from '../../../components/simrecrut/CaseProgressStepper.vue'
 import FactGroupEditor from '../../../components/simrecrut/FactGroupEditor.vue'
 import CvFactsEditor from '../../../components/simrecrut/CvFactsEditor.vue'
+import CvProfileView from '../../../components/simrecrut/CvProfileView.vue'
+import { demoProfileFacts } from '../../../utils/cv-profile.js'
 import { demoCvFacts, applyDemoCvFacts } from '../../../utils/demo-cv-editor.js'
 import EvidencePanel from '../../../components/simrecrut/EvidencePanel.vue'
 import { factGroups, profileGroups, researchFields, createEmptyFactItem } from '../../../mock/review-draft.js'
@@ -37,6 +39,8 @@ const research = ref(emptyResearchAttributes())
 const researchDirty = ref(false)
 const researchConfirmed = ref(false)
 const researchOpen = ref(false)
+const viewMode = ref('edit')
+const profileFacts = computed(() => viewMode.value === 'profile' ? demoProfileFacts(draft.value) : null)
 let loadSequence = 0
 let pageActive = true
 const noFacts = computed(() => draft.value && factGroups.every((group) => !draft.value.professional[group.key].items.length))
@@ -58,6 +62,7 @@ async function loadDraft() {
   researchDirty.value = false
   researchConfirmed.value = false
   researchOpen.value = false
+  viewMode.value = 'edit'
   loadError.value = ''
   feedback.value = ''
   actionError.value = ''
@@ -95,7 +100,7 @@ const activeGroup = ref('skills')
 const groupHasError = group => Object.keys(errors.value).some(key => key === group.key || key.startsWith(`${group.key}.`))
 watch(errors, () => {
   const first = visibleGroups.value.find(groupHasError)
-  if (first) activeGroup.value = first.key
+  if (first) { activeGroup.value = first.key; viewMode.value = 'edit' }
 })
 
 function addItem(group) {
@@ -247,7 +252,14 @@ watch(editorPending, value => { if (value) reviewed.value = false }, { flush: 's
           :title="$t(&quot;No professional facts were extracted in this demo scenario. Add facts manually or explicitly confirm that a group has no facts to report.&quot;)" />
         <ElAlert v-if="!noFacts && unresolvedFacts" class="review-notice" type="warning" :closable="false"
           :title="$t(&quot;Some sample facts are missing or conflicting. Resolve required facts before confirming.&quot;)" />
-        <CvFactsEditor v-model="editorFacts" :counts="editorCounts" :focus-section="activeGroup" :locked="Boolean(busy)" @pending-change="editorPending = $event">
+        <div class="view-switch" role="group" :aria-label="$t('CV view')">
+          <ElRadioGroup v-model="viewMode" :disabled="editorPending">
+            <ElRadioButton value="edit">{{ $t('Edit information') }}</ElRadioButton>
+            <ElRadioButton value="profile">{{ $t('Profile preview') }}</ElRadioButton>
+          </ElRadioGroup>
+        </div>
+        <CvProfileView v-if="profileFacts" :professional="profileFacts.professional" :photo-url="profileFacts.photoUrl" status="Draft preview" />
+        <CvFactsEditor v-show="viewMode === 'edit'" v-model="editorFacts" :counts="editorCounts" :focus-section="activeGroup" :locked="Boolean(busy)" @pending-change="editorPending = $event">
           <template #skills-footer>
             <p v-if="groupHasError(factGroups[0])" class="skill-error" role="alert">{{ $t(errors.skills || Object.entries(errors).find(([key]) => key.startsWith('skills.'))?.[1]) }}</p>
             <ElCheckbox v-if="!draft.professional.skills.items.length" v-model="draft.professional.skills.confirmedAbsent" :disabled="Boolean(busy)" @change="markChanged">{{ $t('I have reviewed this section and have no further extracted facts to confirm.') }}</ElCheckbox>
@@ -295,6 +307,7 @@ watch(editorPending, value => { if (value) reviewed.value = false }, { flush: 's
 </template>
 
 <style scoped>
+.view-switch { margin: 18px 0; }
 .breadcrumb { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; color: var(--sr-text-muted); font-size: 13px; line-height: 1.7; }
 .breadcrumb a { color: var(--sr-primary); text-decoration: none; }
 .breadcrumb a:focus-visible { outline: 2px solid var(--sr-primary); outline-offset: 3px; }

@@ -34,7 +34,8 @@ export function createCvAttachment({ readCase, attach }) {
       pending.delete(signature)
       return { row, alreadyStarted: false }
     } catch (error) {
-      if (error.status >= 400 && error.status < 500) {
+      // A timeout can arrive after the write committed. Keep its operation key.
+      if (error.status >= 400 && error.status < 500 && error.status !== 408) {
         pending.delete(signature)
         if (error.status === 409) {
           const latest = await readCase(caseId)

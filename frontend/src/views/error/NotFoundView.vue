@@ -4,6 +4,7 @@ import { ElButton } from 'element-plus'
 import StatusLayout from '../../layouts/StatusLayout.vue'
 import { useAuthStore } from '../../store/modules/auth.js'
 import { registrationEnabled } from '../../config/demo.js'
+import { demoMode } from '../../config/runtime.js'
 import illustration from '../../assets/not-found-illustration.svg'
 
 const router = useRouter()
@@ -49,9 +50,9 @@ function goBack() {
         </div>
         <div v-if="auth.isDemoSignedIn" class="workspace-note">
           <span>{{ $t("Available workspace") }}</span>
-          <strong>{{ $t("Demo dashboard") }}</strong>
+          <strong>{{ $t(demoMode ? "Demo dashboard" : "Dashboard") }}</strong>
         </div>
-        <p v-else class="sign-in-note">{{ $t("Sign in to access your demo workspace.") }}</p>
+        <p v-else class="sign-in-note">{{ $t(demoMode ? "Sign in to access your demo workspace." : "Sign in to access your workspace.") }}</p>
       </div>
     </section>
   </StatusLayout>

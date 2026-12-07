@@ -43,3 +43,21 @@ function Test-LocalStackReady([string]$FrontendUrl, [string]$BackendUrl) {
         return $frontend.StatusCode -eq 200 -and $backend.StatusCode -eq 200 -and $health.status -eq 'UP'
     } catch { return $false }
 }
+function Test-LocalRedisReady([string]$RedisHost, [int]$RedisPort) {
+    $client = [Net.Sockets.TcpClient]::new()
+    $reader = $null
+    try {
+        if (-not $client.ConnectAsync($RedisHost, $RedisPort).Wait(500)) { return $false }
+        $stream = $client.GetStream()
+        $stream.ReadTimeout = 1000
+        $stream.WriteTimeout = 1000
+        $ping = [Text.Encoding]::ASCII.GetBytes("PING`r`n")
+        $stream.Write($ping, 0, $ping.Length)
+        $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::ASCII)
+        return $reader.ReadLine() -eq '+PONG'
+    } catch { return $false }
+    finally {
+        if ($reader) { $reader.Dispose() }
+        $client.Dispose()
+    }
+}

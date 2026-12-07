@@ -29,7 +29,7 @@ async function signOut() {
     <main class="status-main">
       <slot />
     </main>
-    <footer>{{ $t("SimRecrut") }} <span>·</span> {{ $t(demoMode ? 'Frontend demonstration' : 'Recruitment and fairness research') }}</footer>
+    <footer>{{ $t("SimRecrut") }} <span>·</span> {{ $t(demoMode ? "Frontend demonstration" : "Recruitment and fairness research") }}</footer>
   </div>
 </template>
 

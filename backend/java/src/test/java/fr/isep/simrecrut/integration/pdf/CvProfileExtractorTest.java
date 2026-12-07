@@ -68,6 +68,50 @@ class CvProfileExtractorTest {
         assertEquals("Marie DUPONT", personal(new CvProfileExtractor().extract(CV)).get("FULL_NAME"));
     }
 
+    @Test void sectionBodiesFollowTheirVisualHeadingsInTwoColumnPdfs() throws Exception {
+        try (var pdf = new PDDocument(); var bytes = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage(); pdf.addPage(page);
+            try (var stream = new PDPageContentStream(pdf, page)) {
+                // Match layout-editor PDFs that draw every heading before drawing any body text.
+                text(stream, 40, 740, "Languages"); text(stream, 40, 670, "Interests");
+                text(stream, 40, 590, "Volunteering");
+                text(stream, 300, 740, "Education"); text(stream, 300, 670, "Skills");
+                text(stream, 300, 590, "Projects");
+                text(stream, 300, 780, "Taylor Quinn"); text(stream, 300, 765, "Professional summary");
+                text(stream, 40, 710, "French professional proficiency");
+                text(stream, 40, 640, "Chess"); text(stream, 40, 560, "Sports club");
+                text(stream, 300, 710, "Bachelor"); text(stream, 300, 640, "Java");
+                text(stream, 300, 560, "Built Java application");
+            }
+            pdf.save(bytes); byte[] content = bytes.toByteArray();
+            var profile = new CvProfileExtractor().extract(new LocalResumeCleaner().readPdf(content), content);
+            assertEquals(2, profile.path("other").size());
+            assertEquals("INTEREST", profile.at("/other/0/categoryCode").asText());
+            assertEquals("Chess", profile.at("/other/0/value").asText());
+            assertEquals("VOLUNTEERING", profile.at("/other/1/categoryCode").asText());
+            assertEquals("Sports club", profile.at("/other/1/value").asText());
+        }
+    }
+
+    @Test void singleColumnSectionsUseVisualOrderWithoutMixingTheirBodies() throws Exception {
+        try (var pdf = new PDDocument(); var bytes = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage(); pdf.addPage(page);
+            try (var stream = new PDPageContentStream(pdf, page)) {
+                text(stream, 40, 740, "Interests"); text(stream, 40, 650, "Volunteering");
+                text(stream, 40, 710, "Chess"); text(stream, 40, 620, "Sports club");
+            }
+            pdf.save(bytes); byte[] content = bytes.toByteArray();
+            var profile = new CvProfileExtractor().extract(new LocalResumeCleaner().readPdf(content), content);
+            assertEquals("INTEREST", profile.at("/other/0/categoryCode").asText());
+            assertEquals("VOLUNTEERING", profile.at("/other/1/categoryCode").asText());
+        }
+    }
+
+    private static void text(PDPageContentStream stream, float x, float y, String value) throws Exception {
+        stream.beginText(); stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 10);
+        stream.newLineAtOffset(x, y); stream.showText(value); stream.endText();
+    }
+
     @Test void pdfPhotoIsExtractedAndAbsenceIsReported() throws Exception {
         try (var pdf = new PDDocument(); var bytes = new ByteArrayOutputStream()) {
             PDPage page = new PDPage();

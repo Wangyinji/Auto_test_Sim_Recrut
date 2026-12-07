@@ -10,10 +10,17 @@ const request = axios.create({
   baseURL: import.meta.env.VITE_APP_BASE_API || "/dev-api",
   timeout: 15000,
 });
+function expireSession(config) {
+  // An old in-flight request must not revoke a subsequent sign-in.
+  if (config?.publicRequest || config?.sessionToken !== getToken()) return;
+  removeToken();
+  if (location.pathname !== "/login") location.assign(expiredSessionLoginUrl(location));
+}
 request.interceptors.request.use((config) => {
   config.publicRequest = config.headers.isToken === false;
   config.headers["Accept-Language"] = languageOptions.find(option => option.value === language.value).lang;
   const token = config.publicRequest ? undefined : getToken();
+  config.sessionToken = token;
   if (token) config.headers.Authorization = `Bearer ${token}`;
   delete config.headers.isToken;
   return config;
@@ -23,10 +30,7 @@ request.interceptors.response.use(
     const body = response.data;
     const code = body.code ?? 200;
     if (code === 0 || code === 200) return body;
-    if (code === 401 && !response.config.publicRequest) {
-      removeToken();
-      if (location.pathname !== "/login") location.assign(expiredSessionLoginUrl(location));
-    }
+    if (code === 401) expireSession(response.config);
     const message = requestErrorMessage({ response: { status: code, data: body } });
     if (!response.config.silent) ElMessage.error(t(message));
     return Promise.reject(Object.assign(new Error(message), {
@@ -36,10 +40,7 @@ request.interceptors.response.use(
   },
   (error) => {
     if (axios.isCancel(error)) return Promise.reject(error);
-    if (error.response?.status === 401 && !error.config?.publicRequest) {
-      removeToken();
-      if (location.pathname !== "/login") location.assign(expiredSessionLoginUrl(location));
-    }
+    if (error.response?.status === 401) expireSession(error.config);
     error.message = requestErrorMessage(error);
     if (!error.config?.silent) ElMessage.error(t(error.message));
     return Promise.reject(error);

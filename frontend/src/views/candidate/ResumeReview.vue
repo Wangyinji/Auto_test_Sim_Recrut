@@ -3,12 +3,13 @@
 import { t, dateLocale } from '../../i18n/index.js'
 
 import CvFactsEditor from "../../components/simrecrut/CvFactsEditor.vue";
+import CvProfileView from "../../components/simrecrut/CvProfileView.vue";
 import OriginalPdfStatus from '../../components/simrecrut/OriginalPdfStatus.vue'
 import { originalPdfStatus, mayRetryLibraryPdfCleanup, withOriginalPdfMetadata } from '../../utils/original-pdf-status.js'
 import CandidateLayout from "../../layouts/CandidateLayout.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
-import { ElMessage, ElMessageBox, ElButton, ElAlert, ElCheckbox } from "element-plus";
+import { ElMessage, ElMessageBox, ElButton, ElAlert, ElCheckbox, ElRadioGroup, ElRadioButton } from "element-plus";
 import { getResume, resumeAction, deleteResume } from "@/api/resumes";
 import { demoMode } from "@/store/modules/user";
 import { uiMessage } from "../../utils/ui-message.js";
@@ -24,6 +25,8 @@ const context = computed(() => cvContext(route.query))
 const loadError = ref('')
 const actionError = ref('')
 const editorPending = ref(false)
+// Confirmed CVs open as a recruiter-style profile; drafts open in the editor.
+const viewMode = ref('edit')
 const pdfLoading = ref(false)
 const pdfError = ref(false)
 const pdfStatus = computed(() => originalPdfStatus(record.value))
@@ -80,6 +83,7 @@ async function retryExtraction() {
 }
 let timer,
   stopped = false;
+let profileDefaulted = false;
 let readController;
 async function refresh() {
   if (demoMode || stopped || !route.params.id) return;
@@ -97,6 +101,7 @@ async function refresh() {
       for (const group of groups)
         editors.value[group] = JSON.parse(JSON.stringify(record.value.draft?.professional?.[group] || []));
       savedEditors.value = JSON.stringify(editors.value);
+      if (record.value.confirmed && !profileDefaulted) { viewMode.value = 'profile'; profileDefaulted = true }
     }
   } catch (error) {
     if (stopped || error.code === "ERR_CANCELED") return;
@@ -106,7 +111,7 @@ async function refresh() {
 }
 watch(() => route.params.id, () => {
   pdfController?.abort(); pdfRequest++; pdfLoading.value = false; pdfError.value = false;
-  readController?.abort(); clearTimeout(timer); record.value = null; editors.value = {}; savedEditors.value = ''; confirmed.value = false; actionError.value = ""; pendingActions.clear(); deletionKey = undefined;
+  readController?.abort(); clearTimeout(timer); record.value = null; editors.value = {}; savedEditors.value = ''; confirmed.value = false; viewMode.value = 'edit'; profileDefaulted = false; actionError.value = ""; pendingActions.clear(); deletionKey = undefined;
   refresh();
 }, { immediate: true });
 onUnmounted(() => {
@@ -290,7 +295,15 @@ watch(editorPending, value => { if (value) confirmed.value = false }, { flush: '
         <p v-for="warning in record.draft?.warnings || []" :key="warning">
           {{ $t(uiMessage(warning, 'Some extracted facts need review. Check the facts before confirming.')) }}
         </p>
-        <CvFactsEditor v-if="record.status !== 'EXTRACTING'" v-model="editors" class="facts-workspace"
+        <div v-if="record.status !== 'EXTRACTING'" class="view-switch" role="group" :aria-label="$t('CV view')">
+          <el-radio-group v-model="viewMode" :disabled="editorPending">
+            <el-radio-button value="profile">{{ $t('Profile view') }}</el-radio-button>
+            <el-radio-button value="edit">{{ $t(record.confirmed ? 'Detailed facts' : 'Edit information') }}</el-radio-button>
+          </el-radio-group>
+        </div>
+        <CvProfileView v-if="record.status !== 'EXTRACTING' && viewMode === 'profile'" class="facts-workspace"
+          :professional="editors" :status="record.confirmed ? 'Confirmed CV' : 'Draft preview'" />
+        <CvFactsEditor v-if="record.status !== 'EXTRACTING'" v-show="viewMode === 'edit'" v-model="editors" class="facts-workspace"
           :locked="!!record.confirmed || busy || loading" @pending-change="editorPending = $event" />
         <p v-if="dirty" class="draft-state" role="status">{{ $t('You have unsaved CV changes.') }}</p>
         <el-alert v-if="actionError" :title="$t(actionError)" type="error" show-icon :closable="false" />
@@ -331,6 +344,7 @@ p { color: var(--sr-text-muted); font-size: 14px; line-height: 1.7; }
 .expiry { font-size: 12px; }
 .el-tabs { margin-top: 20px; }
 .facts-workspace { margin-top:20px; }
+.view-switch { margin-top:20px; }
 .reuse-panel { display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; background:var(--sr-primary-50); padding:18px; border-radius:9px; margin:20px 0; }
 .reuse-panel > div { flex:1; min-width:220px; } .reuse-panel h2 { font-size:17px; margin:0; color:var(--sr-ink); } .reuse-panel p { margin:7px 0 0; font-size:13px; }
 .el-alert { margin: 16px 0; }

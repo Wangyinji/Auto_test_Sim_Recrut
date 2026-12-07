@@ -1,10 +1,11 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElSelect, ElOption, ElRadioGroup, ElRadio, ElMessageBox } from 'element-plus'
+import { ElAlert, ElButton, ElCheckbox, ElForm, ElFormItem, ElInput, ElSelect, ElOption, ElRadioGroup, ElRadio, ElRadioButton, ElMessageBox } from 'element-plus'
 import { t } from '../../../i18n/index.js'
 import CandidateLayout from '../../../layouts/CandidateLayout.vue'
 import CvFactsEditor from '../../../components/simrecrut/CvFactsEditor.vue'
+import CvProfileView from '../../../components/simrecrut/CvProfileView.vue'
 import { caseAction, caseResearch, caseReview, saveCaseDraft, saveCaseResearch, caseModelInputs, saveCaseModelInputs } from '../../../api/cases.js'
 import { useCasesStore } from '../../../store/modules/cases.js'
 import { getCaseDestination } from '../../../utils/case-history.js'
@@ -43,6 +44,7 @@ const error = ref('')
 const feedback = ref('')
 const retryPending = ref(false)
 const optionalOpen = ref(false)
+const viewMode = ref('edit')
 const locked = computed(() => busy.value || retryPending.value || portraitReading.value)
 let flow
 let loadSequence = 0
@@ -80,6 +82,7 @@ async function load() {
   savedModel = ''
   retryPending.value = false
   optionalOpen.value = false
+  viewMode.value = 'edit'
   flow = createCaseReviewFlow({
     saveDraft: (body, key) => saveCaseDraft(caseId, body, key),
     readDraft: () => caseReview(caseId),
@@ -236,7 +239,14 @@ onBeforeUnmount(() => { loadSequence++; globalThis.window?.removeEventListener('
         type="warning" :closable="false" :title="warning" />
       <ElAlert v-if="draft.unresolvedRequiredFields.length" type="warning" :closable="false"
         :title="$t('Unresolved requirements from the last saved draft:') + ' ' + draft.unresolvedRequiredFields.map(field => $t(field)).join(', ')" />
-      <CvFactsEditor v-model="draft.professional" v-model:confirmed-absent="draft.confirmedAbsent" require-absence :locked="locked" @pending-change="editorPending = $event" />
+      <div class="view-switch" role="group" :aria-label="$t('CV view')">
+        <ElRadioGroup v-model="viewMode" :disabled="editorPending">
+          <ElRadioButton value="edit">{{ $t('Edit information') }}</ElRadioButton>
+          <ElRadioButton value="profile">{{ $t('Profile preview') }}</ElRadioButton>
+        </ElRadioGroup>
+      </div>
+      <CvProfileView v-if="viewMode === 'profile'" :professional="draft.professional" status="Draft preview" />
+      <CvFactsEditor v-show="viewMode === 'edit'" v-model="draft.professional" v-model:confirmed-absent="draft.confirmedAbsent" require-absence :locked="locked" @pending-change="editorPending = $event" />
 
       <details class="optional-settings" :open="optionalOpen" @toggle="optionalOpen = $event.target.open">
       <summary>{{ $t("Optional settings — saved with your review") }}</summary>
@@ -318,6 +328,7 @@ onBeforeUnmount(() => { loadSequence++; globalThis.window?.removeEventListener('
 </template>
 
 <style scoped>
+.view-switch { margin:18px 0; }
 .model-inputs { margin: 2rem 0; max-width: 850px; }
 .optional-settings { margin:24px 0; padding:18px; background:var(--sr-surface); border:1px solid var(--sr-border); border-radius:10px; }
 .optional-settings summary { cursor:pointer; font-weight:600; color:var(--sr-ink); }

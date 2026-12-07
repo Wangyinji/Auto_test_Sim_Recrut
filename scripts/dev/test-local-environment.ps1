@@ -32,6 +32,42 @@ try {
     Assert-Condition (-not (Test-LocalStackReady 'http://frontend' 'http://backend')) 'DOWN must not be ready even with HTTP 200.'
     $script:health = 'invalid"json'
     Assert-Condition (-not (Test-LocalStackReady 'http://frontend' 'http://backend')) 'Malformed readiness data must not be accepted.'
+    if (-not ('SimRecrutRedisProbeFixture' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
+public sealed class SimRecrutRedisProbeFixture : IDisposable {
+    private readonly TcpListener listener;
+    private readonly Task reply;
+    public int Port { get; private set; }
+    public SimRecrutRedisProbeFixture(string response) {
+        listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        reply = Task.Run(() => {
+            using (var client = listener.AcceptTcpClient())
+            using (var stream = client.GetStream()) {
+                stream.ReadTimeout = 2000;
+                var buffer = new byte[128];
+                stream.Read(buffer, 0, buffer.Length);
+                var bytes = Encoding.ASCII.GetBytes(response);
+                stream.Write(bytes, 0, bytes.Length);
+            }
+        });
+    }
+    public void Dispose() { listener.Stop(); reply.Wait(3000); }
+}
+'@
+    }
+    $redis = [SimRecrutRedisProbeFixture]::new("+PONG`r`n")
+    try { Assert-Condition (Test-LocalRedisReady '127.0.0.1' $redis.Port) 'Redis must answer PONG.' }
+    finally { $redis.Dispose() }
+    $other = [SimRecrutRedisProbeFixture]::new("HTTP/1.1 200 OK`r`n")
+    try { Assert-Condition (-not (Test-LocalRedisReady '127.0.0.1' $other.Port)) 'A listening non-Redis port must not pass readiness.' }
+    finally { $other.Dispose() }
     Write-Host 'Local environment and readiness regression checks passed.'
 } finally {
     $env:JAVA_PORT = $previousPort

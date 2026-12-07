@@ -20,7 +20,8 @@ async function caseMutation(operation, send) {
     connectedOperations.delete(signature)
     return result
   } catch (error) {
-    if (error.status >= 400 && error.status < 500) connectedOperations.delete(signature)
+    // A request timeout does not establish whether the server committed it.
+    if (error.status >= 400 && error.status < 500 && error.status !== 408) connectedOperations.delete(signature)
     throw error
   }
 }

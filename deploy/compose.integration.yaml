@@ -5,7 +5,7 @@ services:
     environment:
       MYSQL_DATABASE: simrecrut_ml
       MYSQL_USER: simrecrut
-      MYSQL_PASSWORD: ${DB_PASSWORD:?Set the local application password}
+      MYSQL_PASSWORD: ${LOCAL_MYSQL_PASSWORD:-${DB_PASSWORD:?Set the local application password}}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set the local root password}
       TZ: UTC
     ports: ["127.0.0.1:13306:3306"]
@@ -60,7 +60,7 @@ services:
       JAVA_TOOL_OPTIONS: -Djava.awt.headless=true -Dfile.encoding=UTF-8
       DB_URL: jdbc:mysql://mysql:3306/simrecrut_ml?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       DB_USERNAME: simrecrut
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_PASSWORD: ${LOCAL_MYSQL_PASSWORD:-${DB_PASSWORD}}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ""
@@ -71,6 +71,7 @@ services:
       SMTP_USERNAME: ""
       SMTP_PASSWORD: ""
       SMTP_FROM: noreply@simrecrut.test
+      SMTP_ENABLED: "${SMTP_ENABLED:-false}"
       SMTP_AUTH: "false"
       SMTP_STARTTLS: "false"
       DEEPSEEK_BASE_URL: https://api.deepseek.com

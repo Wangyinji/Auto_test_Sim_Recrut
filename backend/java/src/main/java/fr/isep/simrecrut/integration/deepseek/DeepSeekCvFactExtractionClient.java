@@ -61,6 +61,10 @@ public final class DeepSeekCvFactExtractionClient {
             }}
 
             Omit unsupported, negated or conflicting claims. Leave arrays empty if their evidence is missing.
+            acceptedEvidenceTerms lists the literal words accepted for each code. The quote must contain
+            an accepted term for every code field. Do not infer a degree from attendance at an engineering
+            school or translate an unrelated job title into a software role. If no term matches, omit the item.
+            UNKNOWN is allowed only for an unstated education subject, not for an unstated degree.
             Use null for an experience month unless both the year and the month appear in the quote.
             Set isCurrent only when the quote explicitly says the role is current and gives a starting month.
             Never estimate relevant years. Use UNKNOWN for an unstated education subject only if allowed.
@@ -115,11 +119,12 @@ public final class DeepSeekCvFactExtractionClient {
             throw new CaseException(422, NO_SOURCE, "The professional sections are too long for extraction. Upload a shorter PDF.");
         }
         boolean repair = false;
+        List<String> invalidFacts = List.of();
         boolean transportRetry = false;
         while (true) {
             Response reply;
             try {
-                reply = exchange.send(request(source, catalogs, repair).toString());
+                reply = exchange.send(request(source, catalogs, repair, invalidFacts).toString());
             } catch (IOException error) {
                 // Log only the transport outcome; requests and replies may contain CV text.
                 LOG.warn("CV extraction request failed: {}", error.getClass().getSimpleName());
@@ -138,32 +143,45 @@ public final class DeepSeekCvFactExtractionClient {
                 LOG.warn("CV extraction provider returned HTTP {}", reply.status());
                 throw unavailable();
             }
+            JsonNode raw = null;
             try {
-                ObjectNode draft = source.validate(content(reply.body()));
+                raw = content(reply.body());
+                ObjectNode draft = source.validate(raw);
                 draft.put("extractionVersion", VERSION);
                 if (pages.stream().anyMatch(LocalResumeCleaner.PdfPage::ocr)) {
                     draft.withArray("warnings").add("Local OCR was used on a page. Verify the extracted evidence.");
                 }
                 return draft;
             } catch (IOException | IllegalArgumentException error) {
+                // Only code locations are diagnostic: never log provider output or CV text.
+                StackTraceElement[] frames = error.getStackTrace();
+                LOG.warn("CV extraction validation failed: {}; repair={}; location={}; caller={}",
+                        error.getClass().getSimpleName(), repair,
+                        frames.length > 0 ? frames[0] : "unknown",
+                        frames.length > 1 ? frames[1] : "unknown");
                 if (repair) throw new CaseException(422, INVALID_DRAFT,
                         "The extracted facts could not be verified. Upload a new PDF.");
+                if (raw != null) invalidFacts = source.invalidFactPaths(raw);
                 repair = true;
             }
         }
     }
 
-    private ObjectNode request(CvSourceEvidence source, JsonNode catalogs, boolean repair) {
+    private ObjectNode request(CvSourceEvidence source, JsonNode catalogs, boolean repair, List<String> invalidFacts) {
         ObjectNode body = json.createObjectNode().put("model", model).put("max_tokens", 4096).put("temperature", 0);
         body.putObject("response_format").put("type", "json_object");
         body.putObject("thinking").put("type", "disabled");
         ObjectNode data = json.createObjectNode().put("schemaVersion", "resume-draft-v1");
         data.set("catalogs", catalogs);
+        data.set("acceptedEvidenceTerms", source.evidenceTerms());
         var pages = data.putArray("pages");
         source.pages().forEach((page, text) -> pages.addObject().put("page", page).put("text", text));
         var messages = body.putArray("messages");
         String reminder = repair
                 ? "\nThe first result failed server validation. Check every quote, page and code. Omit any doubtful fact."
+                    + (invalidFacts.isEmpty() ? "" : "\nThese fact paths failed validation: " + String.join(", ", invalidFacts)
+                        + ". Omit those items unless you can supply a contiguous quote with the accepted literal terms."
+                        + " Do not substitute another guessed code. Return the complete corrected JSON object.")
                 : "";
         messages.addObject().put("role", "system").put("content", INSTRUCTIONS + reminder);
         messages.addObject().put("role", "user").put("content", data.toString());

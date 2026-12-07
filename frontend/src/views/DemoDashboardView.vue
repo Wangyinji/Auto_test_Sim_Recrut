@@ -41,7 +41,8 @@ const workspaces = [
       { to: 'MyReviewTasks', title: 'My Review Tasks', text: 'Blind human reviews assigned to you.', icon: 'review' },
     ] },
   { role: 'Researcher', label: 'Research workspace',
-    summary: 'Design controlled experiments and compare methods on frozen configurations.',
+    summary: demoMode ? 'Design controlled experiments and compare methods on frozen configurations.'
+      : 'Assign primary human reviews to reviewers.',
     links: demoMode ? [
       { to: 'ResearchExperiments', title: 'Browse research experiments', text: 'Experiments and their frozen versions.', icon: 'flask' },
       { to: 'ResearchExperimentCreate', title: 'Create Experiment', text: 'Define settings and select subjects.', icon: 'plus' },
@@ -53,7 +54,8 @@ const workspaces = [
       { to: 'MyReviewTasks', title: 'My Review Tasks', text: 'Blind human reviews assigned to you.', icon: 'review' },
     ] },
   { role: 'Admin', label: 'Administration',
-    summary: 'Manage accounts, roles, model releases and service health.',
+    summary: demoMode ? 'Manage accounts, roles, model releases and service health.'
+      : 'Account status and authorized role assignments.',
     links: [
       { to: 'AdminUsers', title: 'Manage users', text: 'Account status and role assignments.', icon: 'people' },
       { to: 'AdminRoles', title: 'Roles and Permissions', text: 'Module permissions by role.', icon: 'shield' },

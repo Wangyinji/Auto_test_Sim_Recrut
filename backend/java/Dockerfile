@@ -33,6 +33,7 @@ RUN apt-get update \
     && chmod -R 700 /app/runtime
 
 COPY --from=build --chown=simrecrut:simrecrut /build/target/app.jar /app/app.jar
+COPY render-assets/ /app/model_artifacts/
 
 # Inject database, Redis, SMTP and application secrets at runtime in Render.
 ENV SPRING_PROFILES_ACTIVE=prod \
@@ -50,4 +51,4 @@ EXPOSE 10000
 
 # Render supplies PORT. JAVA_PORT remains available for local container runs.
 # exec forwards shutdown signals to Java so Spring can stop gracefully.
-ENTRYPOINT ["sh", "-c", "exec java -jar /app/app.jar --server.address=0.0.0.0 --server.port=\"${PORT:-${JAVA_PORT:-10000}}\""]
+ENTRYPOINT ["sh", "-ec", "if [ -n \"$AIVEN_TRUSTSTORE_B64\" ]; then umask 077; printf '%s' \"$AIVEN_TRUSTSTORE_B64\" | base64 -d > /app/runtime/aiven-trust.jks; fi; exec java -jar /app/app.jar --server.address=0.0.0.0 --server.port=\"${PORT:-${JAVA_PORT:-10000}}\""]

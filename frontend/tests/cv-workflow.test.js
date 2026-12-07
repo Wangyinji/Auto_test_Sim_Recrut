@@ -44,6 +44,15 @@ test('a completed attachment is resumed after a lost response; selecting a diffe
   assert.equal(count, 1)
 })
 
+test('an HTTP request timeout keeps the attachment operation key for an exact retry', async () => {
+  const seen = []
+  const use = createCvAttachment({ readCase: async () => ({ processingStatus: 'AWAITING_UPLOAD' }),
+    attach: async (...args) => { seen.push(args); if (seen.length === 1) throw Object.assign(new Error('Request timed out'), { status: 408 }); return { processingStatus: 'REVIEW_REQUIRED' } } })
+  await assert.rejects(use('CASE', resumeId), /timed out/)
+  await use('CASE', resumeId)
+  assert.deepEqual(seen[0], seen[1])
+})
+
 test('a conflict rechecks the saved step, while an unavailable CV remains an actionable error', async () => {
   let reads = 0
   const use = createCvAttachment({ readCase: async () => ({ processingStatus: ++reads > 1 ? 'REVIEW_REQUIRED' : 'AWAITING_UPLOAD' }),

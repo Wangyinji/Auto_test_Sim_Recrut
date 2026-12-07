@@ -9139,5 +9139,185 @@
   "Restoring draft…": {
     "zh": "正在恢复草稿……",
     "fr": "Restauration du brouillon…"
+  },
+  "Sign in to access your workspace.": {
+    "zh": "请登录进入你的工作区。",
+    "fr": "Connectez-vous pour accéder à votre espace de travail."
+  },
+  "Predicted reject": {
+    "zh": "预测拒绝",
+    "fr": "Refus prédit"
+  },
+  "Predicted accept": {
+    "zh": "预测接受",
+    "fr": "Acceptation prédite"
+  },
+  "Actual reject": {
+    "zh": "实际拒绝",
+    "fr": "Refus réel"
+  },
+  "Actual accept": {
+    "zh": "实际接受",
+    "fr": "Acceptation réelle"
+  },
+  "True negative": {
+    "zh": "真负例",
+    "fr": "Vrai négatif"
+  },
+  "False positive": {
+    "zh": "假正例",
+    "fr": "Faux positif"
+  },
+  "False negative": {
+    "zh": "假负例",
+    "fr": "Faux négatif"
+  },
+  "True positive": {
+    "zh": "真正例",
+    "fr": "Vrai positif"
+  },
+  "Category A": {
+    "zh": "类别 A",
+    "fr": "Catégorie A"
+  },
+  "Category B": {
+    "zh": "类别 B",
+    "fr": "Catégorie B"
+  },
+  "Sample size, evaluation provenance and score distributions are unavailable. Missing data is not zero.": {
+    "zh": "样本量、评估来源和分数分布暂无数据。缺失数据不等于零。",
+    "fr": "La taille de l’échantillon, la provenance de l’évaluation et la distribution des scores sont indisponibles. Une donnée manquante ne vaut pas zéro."
+  },
+  "Candidate profile": {
+    "fr": "Profil du candidat"
+  },
+  "Print profile": {
+    "fr": "Imprimer le profil"
+  },
+  "Candidate heading": {
+    "fr": "En-tête du candidat"
+  },
+  "Anonymised candidate": {
+    "fr": "Candidat anonymisé"
+  },
+  "Name not provided": {
+    "fr": "Nom non renseigné"
+  },
+  "No CV information to show yet. Add or confirm your CV information first.": {
+    "fr": "Aucune information de CV à afficher pour le moment. Ajoutez ou confirmez d’abord vos informations."
+  },
+  "Overview": {
+    "fr": "Aperçu"
+  },
+  "Contact": {
+    "fr": "Contact"
+  },
+  "Languages & more": {
+    "fr": "Langues et plus"
+  },
+  "Candidate overview": {
+    "fr": "Aperçu du candidat"
+  },
+  "Based on the reviewed CV information": {
+    "fr": "D’après les informations de CV vérifiées"
+  },
+  "Work experience": {
+    "fr": "Expériences listées"
+  },
+  "Projects listed": {
+    "fr": "Projets listés"
+  },
+  "Skills listed": {
+    "fr": "Compétences listées"
+  },
+  "Languages listed": {
+    "fr": "Langues listées"
+  },
+  "Professional experience": {
+    "fr": "Expérience professionnelle"
+  },
+  "Not provided": {
+    "fr": "Non renseigné"
+  },
+  "Project highlights": {
+    "fr": "Projets marquants"
+  },
+  "Key skills": {
+    "fr": "Compétences clés"
+  },
+  "Contact information": {
+    "fr": "Coordonnées"
+  },
+  "{count} skills": {
+    "fr": "{count} compétences"
+  },
+  "Present": {
+    "fr": "Aujourd’hui"
+  },
+  "CV view": {
+    "fr": "Affichage du CV"
+  },
+  "Profile view": {
+    "fr": "Vue profil"
+  },
+  "Detailed facts": {
+    "fr": "Informations détaillées"
+  },
+  "Edit information": {
+    "fr": "Modifier les informations"
+  },
+  "Profile preview": {
+    "fr": "Aperçu du profil"
+  },
+  "Confirmed CV": {
+    "fr": "CV confirmé"
+  },
+  "Draft preview": {
+    "fr": "Aperçu du brouillon"
+  },
+  "Recruiter candidate profile · extracted from CV": {
+    "fr": "Profil candidat pour recruteur · extrait du CV"
+  },
+  "{count} education entries": {
+    "fr": "{count} formations"
+  },
+  "{count} work experience entries": {
+    "fr": "{count} expériences professionnelles"
+  },
+  "{count} projects": {
+    "fr": "{count} projets"
+  },
+  "As provided in the CV": {
+    "fr": "Tel qu’indiqué dans le CV"
+  },
+  "Listed in the CV skills section": {
+    "fr": "Listées dans la rubrique compétences du CV"
+  },
+  "Also mentioned in experience or projects": {
+    "fr": "Également mentionnées dans les expériences ou projets"
+  },
+  "Languages, interests & associations": {
+    "fr": "Langues, centres d’intérêt et associations"
+  },
+  "Additional CV information": {
+    "fr": "Informations complémentaires du CV"
+  },
+  "Source: reviewed CV information · not independently verified": {
+    "fr": "Source : informations du CV vérifiées · non contrôlées de manière indépendante"
+  },
+  "Print / save all tabs": {
+    "fr": "Imprimer / enregistrer tous les onglets"
+  },
+  "{count} education entry": {
+    "fr": "{count} formation"
+  },
+  "{count} work experience entry": {
+    "fr": "{count} expérience professionnelle"
+  },
+  "{count} project": {
+    "fr": "{count} projet"
+  },
+  "{count} skill": {
+    "fr": "{count} compétence"
   }
 }

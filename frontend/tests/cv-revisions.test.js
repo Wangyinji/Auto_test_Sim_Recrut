@@ -69,6 +69,23 @@ test('returning the original record or a confirmed copy is never presented as a 
   }
 })
 
+test('an HTTP request timeout keeps the revised copy frozen and retries the same operation', async () => {
+  const calls = []
+  const saver = createRevisionSaver(async (...args) => {
+    calls.push(args)
+    if (calls.length === 1) throw Object.assign(new Error('Request timed out'), { response: { status: 408 } })
+    return { id: newId, status: 'REVIEW_REQUIRED', confirmed: false }
+  })
+  const value = edited()
+  await assert.rejects(saver.save(value), /timed out/)
+  assert.equal(saver.hasPending, true)
+  await assert.rejects(saver.save({ ...value, displayName: 'Different copy' }), /previous save result/)
+  assert.equal(calls.length, 1)
+  await saver.save(value)
+  assert.deepEqual(calls[0], calls[1])
+  assert.equal(saver.hasPending, false)
+})
+
 test('a definite validation failure allows corrected contents with a new operation key', async () => {
   const keys = []
   const saver = createRevisionSaver(async (_id, _body, key) => { keys.push(key); if (keys.length === 1) throw Object.assign(new Error('Rejected'), { status: 422 }); return { id: newId, status: 'REVIEW_REQUIRED', confirmed: 0 } })

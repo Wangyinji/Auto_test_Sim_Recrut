@@ -6,8 +6,17 @@ foreach ($name in @('backend', 'frontend', 'inference', 'redis', 'mysql')) {
     $record = Join-Path $logs "service-$name.json"
     if (-not (Test-Path -LiteralPath $record)) { continue }
     $saved = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+    if ($saved.containerId) {
+        & docker stop $saved.containerId | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Could not stop the recorded $name container; its record has been kept." }
+        Remove-Item -LiteralPath $record
+        Write-Host "Stopped $name container."
+        continue
+    }
     $process = Get-Process -Id $saved.processId -ErrorAction SilentlyContinue
-    if ($process -and $process.StartTime.ToUniversalTime().ToString('o') -eq $saved.startTimeUtc) {
+    # PowerShell 7 deserializes ISO timestamps as DateTime; Windows PowerShell
+    # returns strings. Compare UTC ticks so both retain the PID-reuse safeguard.
+    if ($process -and $process.StartTime.ToUniversalTime().Ticks -eq ([DateTime]$saved.startTimeUtc).ToUniversalTime().Ticks) {
         $snapshot = @(Get-CimInstance Win32_Process)
         $targets = [System.Collections.Generic.List[int]]::new()
         $targets.Add([int]$process.Id)

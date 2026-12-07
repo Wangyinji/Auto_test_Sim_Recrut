@@ -111,7 +111,8 @@ export function createRevisionSaver(send) {
         return result
       } catch (error) {
         const status = error.status ?? error.response?.status
-        if (status >= 400 && status < 500) pending = undefined
+        // A timeout cannot establish whether the new copy was already created.
+        if (status >= 400 && status < 500 && status !== 408) pending = undefined
         throw error
       }
     },

@@ -14,7 +14,7 @@ final class CvSourceEvidence {
     private static final Pattern SECTION = Pattern.compile("(?iu)^\\s*(?:[•▪]\\s*)?"
             + "(technical skills|core skills|key skills|skills|compétences(?: techniques)?|technologies"
             + "|(?:work |professional |relevant )?experiences?|expériences?(?: professionnelles?)?|employment(?: history)?"
-            + "|education(?: and training)?|formation|diplômes|qualifications"
+            + "|education(?: and training)?|formations?|diplômes|qualifications"
             + "|(?:personal |academic |selected |technical )?projects?|projets?(?: personnels)?"
             + "|languages?|langues|certifications)(?:\\s*[:|]\\s*|\\s*$)");
     private static final Pattern PRIVATE_LINE = Pattern.compile("(?iu)\\b(?:e-?mail|phone|mobile|téléphone|"
@@ -37,7 +37,7 @@ final class CvSourceEvidence {
     private static final Pattern PRESENT = Pattern.compile("(?iu)\\b(present|current|today|aujourd'hui|actuel|"
             + "maintenant|now)\\b");
     private static final Pattern PROJECT = Pattern.compile(
-            "(?iu)\\b(project|projet|built|developed|designed|implemented|créé|développé|conçu)\\b");
+            "(?iu)\\b(projects?|projets?|built|developed|designed|implemented|créé|développé|conçu|développement|conception|réalisation)\\b");
     private static final Set<String> PROJECT_CONDITIONS =
             Set.of("REST_API_PROJECT", "SOFTWARE_PROJECT", "API_DEVELOPMENT", "WEB_APPLICATION");
     private static final Map<String, String> ALIASES = Map.ofEntries(
@@ -69,7 +69,7 @@ final class CvSourceEvidence {
             Map.entry("SOLE_QA", "sole QA,only QA,sole tester,unique QA,seul testeur"),
             Map.entry("API_DEVELOPMENT", "developed APIs,developed an API,built an API,API design,"
                     + "REST API,RESTful API,API REST,développement API"),
-            Map.entry("WEB_APPLICATION", "web app,web applications,applications web,application web"));
+            Map.entry("WEB_APPLICATION", "web app,web applications,applications web,application web,site web,sites web"));
     private static final String[] MONTHS = {"january janvier jan", "february février feb fév fev",
         "march mars mar", "april avril apr avr", "may mai", "june juin jun", "july juillet jul",
         "august août aug", "september septembre sep sept", "october octobre oct",
@@ -81,6 +81,7 @@ final class CvSourceEvidence {
     private final Map<Integer, String> pages = new LinkedHashMap<>();
     private final Map<String, Set<String>> levels = new HashMap<>();
     private final Map<String, Pattern> terms = new HashMap<>();
+    private final ObjectNode evidenceTerms = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
 
     CvSourceEvidence(List<LocalResumeCleaner.PdfPage> source, JsonNode catalogs) {
         this.catalogs = catalogs;
@@ -91,6 +92,7 @@ final class CvSourceEvidence {
                 + "integration qa quality assurance application applications system systems database web full stack "
                 + "backend frontend role intern internship senior junior lead developer developpeur ingenieur logiciel "
                 + "build built building developed developing designed implemented maintained worked using used with "
+                + "developpement conception realisation cree developpe concu "
                 + "test tests tested testing automation automated manual release production deploy deploying mentored "
                 + "guided supported support assisted only sole unique seul scored testeur from until to since present "
                 + "current today now actuel aujourd hui maintenant de du des au a en et and or the an for in on by "
@@ -103,6 +105,8 @@ final class CvSourceEvidence {
             if (ALIASES.containsKey(code.toUpperCase(Locale.ROOT))) {
                 aliases.addAll(List.of(ALIASES.get(code.toUpperCase(Locale.ROOT)).split(",")));
             }
+            var accepted = evidenceTerms.putArray(code);
+            aliases.forEach(accepted::add);
             List<String> patterns = new ArrayList<>();
             for (String alias : aliases) {
                 Matcher tokens = TOKEN.matcher(alias);
@@ -158,6 +162,28 @@ final class CvSourceEvidence {
     }
 
     Map<Integer, String> pages() { return Collections.unmodifiableMap(pages); }
+
+    /** Server-owned vocabulary, so extraction and validation use the same code meanings. */
+    JsonNode evidenceTerms() { return evidenceTerms.deepCopy(); }
+
+    /** Report only fixed schema paths; never echo provider text or private evidence into a repair. */
+    List<String> invalidFactPaths(JsonNode raw) {
+        List<String> invalid = new ArrayList<>();
+        ObjectNode draft;
+        try { draft = Facts.validate(raw); }
+        catch (IllegalArgumentException error) { return List.of(); }
+        for (String group : List.of("skills", "experience", "education", "languages", "projects")) {
+            var items = draft.path("professional").path(group);
+            for (int index = 0; index < items.size(); index++) {
+                ObjectNode single = Facts.empty();
+                single.remove("warnings");
+                single.withArray("/professional/" + group).add(items.get(index));
+                try { validate(single); }
+                catch (IllegalArgumentException error) { invalid.add("professional." + group + "[" + index + "]"); }
+            }
+        }
+        return invalid;
+    }
 
     ObjectNode validate(JsonNode raw) {
         if (raw.has("warnings")) throw new IllegalArgumentException("The response must contain professional facts only.");

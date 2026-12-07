@@ -55,6 +55,7 @@ public class CandidateCaseWorker {
         this.db = db; this.json = json; this.files = files; this.extraction = extraction; this.matching = matching;
         this.configuration = configuration; this.predictions = predictions; this.ids = ids;
         tx = new TransactionTemplate(transactions);
+        LOG.info("Candidate case worker started: {}", workerId);
     }
 
     @Scheduled(fixedDelay = 1000, initialDelay = 2000)
@@ -242,6 +243,14 @@ public class CandidateCaseWorker {
     }
 
     private void fail(Lease lease, Exception error) {
+        // Never log exception messages: provider replies and CV text may be present.
+        Throwable cause = error;
+        for (int depth = 0; depth < 16 && cause.getCause() != null && cause.getCause() != cause; depth++) {
+            cause = cause.getCause();
+        }
+        StackTraceElement[] frames = cause.getStackTrace();
+        LOG.warn("Candidate task {} failed: {}, root={}, at={}", lease.type(),
+                error.getClass().getName(), cause.getClass().getName(), frames.length == 0 ? "unknown" : frames[0]);
         try {
             guarded(lease, row -> {
                 boolean cleanup = lease.type().equals("CASE_CLEANUP") || lease.type().equals("CASE_MODEL_INPUT_CLEANUP") || lease.type().equals("CASE_PURGE");

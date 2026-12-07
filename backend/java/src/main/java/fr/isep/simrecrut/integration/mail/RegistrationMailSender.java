@@ -19,19 +19,22 @@ public class RegistrationMailSender {
     private final JavaMailSender sender;
     private final RegistrationProperties properties;
     private final String from;
+    private final boolean enabled;
 
     public RegistrationMailSender(
             JavaMailSender sender,
             RegistrationProperties properties,
             @Value("${simrecrut.mail.from:}") String configuredFrom,
-            @Value("${spring.mail.username:}") String username) {
+            @Value("${spring.mail.username:}") String username,
+            @Value("${simrecrut.mail.enabled:false}") boolean enabled) {
         this.sender = sender;
         this.properties = properties;
         this.from = configuredFrom.isBlank() ? username : configuredFrom;
+        this.enabled = enabled;
     }
 
     public void sendRegistrationCode(String email, String code) {
-        if (from.isBlank()) {
+        if (!enabled || from.isBlank()) {
             throw RegistrationException.unavailable();
         }
 

@@ -151,6 +151,57 @@ class DeepSeekCvFactExtractionClientTest {
         assertEquals(1, result.at("/professional/projects/0/supportedSkillCodes").size());
     }
 
+    @Test
+    void repairsUnsupportedFactsUsingSchemaPathsAndTheValidatorsLiteralVocabulary() {
+        var requests = new ArrayList<String>();
+        ObjectNode invalid = validDraft();
+        ((ObjectNode) invalid.at("/professional/skills/0")).put("skillCode", "RUST");
+        var client = client(body -> {
+            requests.add(body);
+            return response(requests.size() == 1 ? invalid : validDraft());
+        });
+        var result = client.extract(PAGES, CATALOGS);
+        assertEquals("JAVA", result.at("/professional/skills/0/skillCode").asText());
+        assertEquals(2, requests.size());
+        JsonNode repair = parse(requests.get(1));
+        assertTrue(repair.at("/messages/0/content").asText().contains("professional.skills[0]"));
+        assertTrue(repair.at("/messages/0/content").asText().contains("Do not substitute another guessed code"));
+        JsonNode payload = parse(repair.at("/messages/1/content").asText());
+        assertEquals("JAVA", payload.at("/acceptedEvidenceTerms/JAVA/0").asText());
+        assertFalse(repair.at("/messages/0/content").asText().contains("Elmstone"));
+    }
+
+    @Test
+    void recognisesFrenchProjectActivitiesAndWebsiteTermsWithoutInferringSkills() {
+        ObjectNode catalogs = CATALOGS.deepCopy();
+        catalogs.withArray("conditionCodes").add("WEB_APPLICATION");
+        var pages = List.of(new LocalResumeCleaner.PdfPage(1,
+                "Projets\nDéveloppement site web Java\nConception site web SQL", false));
+        ObjectNode draft = Facts.empty();
+        draft.remove("warnings");
+        var project = draft.withArray("/professional/projects").addObject().put("projectId", "PROJECT_1");
+        project.putArray("supportedConditionCodes").add("WEB_APPLICATION");
+        project.putArray("supportedSkillCodes").add("JAVA").add("RUST");
+        evidence(project, 1, "Développement site web Java");
+        var result = client(body -> response(draft)).extract(pages, catalogs);
+        assertEquals(1, result.at("/professional/projects").size());
+        assertEquals(1, result.at("/professional/projects/0/supportedSkillCodes").size());
+        assertEquals("JAVA", result.at("/professional/projects/0/supportedSkillCodes/0").asText());
+    }
+
+    @Test
+    void recognisesPluralFrenchEducationHeadingAndRejectsAnUnstatedDegree() {
+        var pages = List.of(new LocalResumeCleaner.PdfPage(1, "Formations\nJava", false));
+        var source = new CvSourceEvidence(pages, CATALOGS);
+        assertTrue(source.pages().get(1).contains("Java"));
+        ObjectNode raw = Facts.empty();
+        raw.remove("warnings");
+        evidence(raw.withArray("/professional/education").addObject()
+                .put("degreeLevelCode", "BACHELOR").put("subjectCode", "UNKNOWN"), 1, "Java");
+        assertEquals(List.of("professional.education[0]"), source.invalidFactPaths(raw));
+        assertThrows(IllegalArgumentException.class, () -> source.validate(raw));
+    }
+
     private static DeepSeekCvFactExtractionClient client(DeepSeekCvFactExtractionClient.Exchange exchange) {
         return new DeepSeekCvFactExtractionClient(JSON, new LocalResumeCleaner(), "deepseek-flash", exchange);
     }

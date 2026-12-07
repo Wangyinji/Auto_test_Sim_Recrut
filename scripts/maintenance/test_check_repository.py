@@ -74,6 +74,12 @@ class ResearchFilesTest(unittest.TestCase):
 
 
 class TranslationPolicyTest(unittest.TestCase):
+    def test_chinese_reports_are_limited_to_explicit_paths(self):
+        for path in ["docs/demo-guide-zh.md", "docs/testing/final-project-test-notes-zh.md"]:
+            self.assertEqual([], checker.language_errors(path, "\u4f60\u597d"))
+        for path in ["docs/testing/other-zh.md", "frontend/src/example.js"]:
+            self.assertTrue(checker.language_errors(path, "\u4f60\u597d"))
+
     def test_chinese_is_allowed_only_in_zh_translation_values(self):
         good = '{"Hello":{"zh":"\\u4f60\\u597d","fr":"Bonjour"}}'
         self.assertEqual([], checker.language_errors(checker.FRONTEND_MESSAGES, good))

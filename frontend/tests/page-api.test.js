@@ -28,7 +28,10 @@ test('connected page adapters use the Java contracts and preserve access errors'
       }
       if (pathname.startsWith('/api/v1/admin/')) return reply(user)
       if (pathname === '/api/v1/candidate/jobs') return reply({ items: [{ jobVersionId: 'VERSION' }], total: 1 })
-      if (pathname === '/api/v1/candidate/cases/CASE/status') return reply({ processingStatus: 'EXTRACTING' })
+      if (pathname === '/api/v1/candidate/cases/CASE/status') return reply({ processingStatus: 'EXTRACTING',
+        expiresAt: '2026-12-03T01:27:00', confirmedAt: null, updatedAt: '2026-12-02T01:27:00' })
+      if (pathname === '/api/v1/candidate/cases/CASE/resume') return reply({ caseId: 'CASE', revision: 4,
+        processingStatus: 'REVIEW_REQUIRED', expiresAt: '2026-12-03T01:27:00' })
       if (pathname === '/api/v1/candidate/cases/CASE/results') return reply({
         job: { title: 'Engineer' }, objective: { displayScore: 0 }, neutralMl: null, biasedMl: null,
         human: { standard: { status: 'Pending' } }, privacy: { purgeAt: '2026-11-10T14:00:00', canDeleteNow: true },
@@ -75,7 +78,15 @@ test('connected page adapters use the Java contracts and preserve access errors'
     await cases.uploadCaseCv('CASE', new File(['test PDF'], 'cv.pdf'))
     assert.equal(last().url, '/api/v1/candidate/cases/CASE/cv')
     assert.equal(last().data.get('file').name, 'cv.pdf')
-    assert.equal((await cases.caseDetail('CASE')).processingStatus, 'EXTRACTING')
+    const status = await cases.caseDetail('CASE')
+    assert.equal(status.processingStatus, 'EXTRACTING')
+    assert.equal(status.expiresAt, '2026-12-03T01:27:00Z')
+    assert.equal(status.confirmedAt, null)
+    assert.equal(status.updatedAt, '2026-12-02T01:27:00Z')
+    const attached = await cases.useLibraryResume('CASE', 'a'.repeat(32), key)
+    assert.equal(attached.expiresAt, status.expiresAt)
+    assert.equal(Date.parse(attached.expiresAt), Date.UTC(2026, 11, 3, 1, 27))
+    assert.equal(last().headers.get('Idempotency-Key'), key)
     await cases.saveCaseDraft('CASE', { professional, revision: 3, confirmedAbsent: ['PROJECTS'] })
     assert.equal(last().method, 'put')
     assert.deepEqual(payload(), { professional, revision: 3, confirmedAbsent: ['PROJECTS'] })

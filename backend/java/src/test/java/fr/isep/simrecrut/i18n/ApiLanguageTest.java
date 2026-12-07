@@ -42,8 +42,8 @@ class ApiLanguageTest {
         LocaleContextHolder.resetLocaleContext();
         var properties = new RegistrationProperties(Duration.ofMinutes(10), Duration.ofSeconds(60),
                 5, 5, 30, 500, 60, "test-only-not-used-by-mail");
-        var registration = new RegistrationMailSender(sender, properties, "mail@example.test", "");
-        var recovery = new PasswordResetMail(sender, "mail@example.test", "test-only", "");
+        var registration = new RegistrationMailSender(sender, properties, "mail@example.test", "", true);
+        var recovery = new PasswordResetMail(sender, "mail@example.test", "test-only", "", true);
         mvc = MockMvcBuilders.standaloneSetup(new Probe(registration, recovery))
                 .setControllerAdvice(new ApiLanguageResponseAdvice())
                 .setLocaleResolver(new ApiLanguageConfiguration().localeResolver())
