@@ -253,6 +253,10 @@ class CandidateCaseWorkflowTest {
         }
         assertTrue(config.hasStatement(CandidateCaseMapper.class.getName() + ".writeMatching"));
         assertTrue(config.hasStatement(CandidateCaseMapper.class.getName() + ".writeObjective"));
+        // Result explanations only name public requirements, so the query has to return the flag.
+        String requirements = config.getMappedStatement(CandidateCaseMapper.class.getName() + ".requirements")
+                .getBoundSql(1L).getSql();
+        assertTrue(requirements.contains("'publicVisible', public_visible"), requirements);
     }
 
     private String create() { return f.service.create(f.actor, key(), new CreateCaseRequest(f.job.publicId)).data().path("caseId").asText(); }

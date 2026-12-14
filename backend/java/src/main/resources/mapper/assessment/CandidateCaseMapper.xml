@@ -69,7 +69,8 @@
     </update>
     <select id="requirements" resultType="string">
         SELECT JSON_OBJECT('criterionType', criterion_type, 'requirementCode', requirement_code,
-            'payload', payload_json, 'mandatory', mandatory, 'assessmentIncluded', assessment_included)
+            'payload', payload_json, 'mandatory', mandatory, 'assessmentIncluded', assessment_included,
+            'publicVisible', public_visible)
         FROM sim_job_requirement WHERE job_version_id = #{versionId} ORDER BY display_order, id
     </select>
     <select id="snapshot" resultType="string">SELECT professional_json FROM sim_case_snapshot WHERE case_id = #{caseId}</select>
