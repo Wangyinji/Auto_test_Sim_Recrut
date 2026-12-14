@@ -29,7 +29,9 @@ class SimulationUiTest extends BrowserTest {
         assertThat(page.getByText("No matching jobs found")).isVisible();
         button("Clear Filters").click();
 
-        assertThat(heading("Java Backend Developer")).isVisible();
+        // Other tests publish jobs, so a preset job may be on a later page of the full list.
+        assertThat(search).hasValue("");
+        assertThat(page.getByRole(AriaRole.ARTICLE).nth(1)).isVisible();
     }
 
     @Test
@@ -39,6 +41,7 @@ class SimulationUiTest extends BrowserTest {
         signIn(Settings.CANDIDATE, Settings.CANDIDATE_PASSWORD);
         assertThat(page).hasURL(Pattern.compile("/candidate/resumes"));
         page.navigate("/candidate/jobs");
+        page.getByLabel("Search jobs").fill("Java Backend");
         page.getByRole(AriaRole.ARTICLE, new Page.GetByRoleOptions().setName("Java Backend Developer"))
                 .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("View Details")).click();
         button("Start Simulation").click();

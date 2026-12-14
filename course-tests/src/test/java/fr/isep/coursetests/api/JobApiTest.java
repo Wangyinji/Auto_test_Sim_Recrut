@@ -57,7 +57,10 @@ class JobApiTest {
     @Feature("F8 Job administration")
     @DisplayName("TC-F8-03 A job without reviewed requirements cannot be published")
     void refusesAnIncompleteJob() {
-        Api.publish(Api.createJob(title()), 1).then().statusCode(409)
+        String jobId = Api.createJob(title());
+        Api.skillsWeight(jobId, 1, 1).then().statusCode(200);
+
+        Api.publish(jobId, 2).then().statusCode(409)
                 .body("data.errors.code", hasItem("MISSING_AREA"));
     }
 

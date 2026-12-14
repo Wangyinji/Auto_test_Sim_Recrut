@@ -43,7 +43,7 @@ Gherkin feature file.
 | TC-F7-04 | Whole simulation in the browser | Candidate account | 1. Choose the Java job. 2. Upload the sample CV. 3. Confirm it. 4. Run the simulation. 5. View the result. | The result page shows 90 and Accept. | High | `SimulationUiTest` |
 | TC-F8-01 | Access to job administration | None | 1. Open the managed jobs as a visitor, a candidate and an administrator. | 401, 403 and 200. | High | `JobApiTest` |
 | TC-F8-02 | Weights must total 100% | A draft that requires Java | 1. Save a weight of 90%. 2. Save 100%. | 90% is refused (400), 100% is saved. | High | `JobApiTest`, BDD |
-| TC-F8-03 | Publish an incomplete job | A draft without requirements | 1. Publish it. | Publication is refused (409) with the missing area. | High | `JobApiTest` |
+| TC-F8-03 | Publish an incomplete job | A draft without requirements | 1. Give skills a weight of 100%. 2. Publish the draft. | Publication is refused (409) with the missing area. | High | `JobApiTest` |
 | TC-F8-04 | A published version is read-only | A complete draft | 1. Publish it. 2. Open the public list. 3. Change its weights. | The job is listed; the change is refused (409). | High | `JobApiTest` |
 | TC-F8-05 | Two people edit the same draft | A draft | 1. Save a change. 2. Save again with the old revision. | The second save is refused (409). | Medium | `JobApiTest` |
 | TC-F8-06 | Candidate opens the administration page | Candidate signed in | 1. Open `/admin/jobs`. | "Access Denied" is shown. | High | `AccountUiTest` |

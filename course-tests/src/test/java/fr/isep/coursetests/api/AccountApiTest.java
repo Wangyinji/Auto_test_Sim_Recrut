@@ -146,7 +146,7 @@ class AccountApiTest {
         String email = Account.fresh().email();
         Api.login(email, "Wrong-Pass-2026").then().statusCode(401)
                 .body("message", equalTo("Invalid username/email or password."));
-        Api.guest().header("Accept-Language", "fr").body(Map.of("identifier", email, "password", "Wrong-Pass-2026"))
+        Api.guest("fr").body(Map.of("identifier", email, "password", "Wrong-Pass-2026"))
                 .post("/auth/login").then().statusCode(401)
                 .body("message", equalTo("Nom d\u2019utilisateur, e-mail ou mot de passe incorrect."));
     }

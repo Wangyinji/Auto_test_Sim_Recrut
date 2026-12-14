@@ -17,8 +17,10 @@ public final class Api {
 
     private Api() { }
 
-    public static RequestSpecification guest() {
-        return given().baseUri(Settings.API).header("Accept-Language", "en").contentType(ContentType.JSON);
+    public static RequestSpecification guest() { return guest("en"); }
+
+    public static RequestSpecification guest(String language) {
+        return given().baseUri(Settings.API).header("Accept-Language", language).contentType(ContentType.JSON);
     }
 
     public static RequestSpecification as(String token) { return guest().header("Authorization", "Bearer " + token); }
