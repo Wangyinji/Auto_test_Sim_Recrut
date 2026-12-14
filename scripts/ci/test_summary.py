@@ -14,7 +14,10 @@ def main(title: str, reports: str, coverage: str | None = None) -> None:
         skipped = sum(case.find("skipped") is not None for case in cases)
         seconds = sum(float(case.get("time", "0").replace(",", "")) for case in cases)
         rows.append((len(cases), len(failed), skipped, seconds))
-        failures += [f"{case.get('classname')}: {case.get('name')}" for case in failed]
+        for case in failed:
+            problem = case.find("failure") if case.find("failure") is not None else case.find("error")
+            reason = " ".join((problem.get("message") or problem.text or "").split())[:400]
+            failures.append((f"{case.get('classname')}: {case.get('name')}", reason))
     total, failed, skipped, seconds = (sum(column) for column in zip(*rows)) if rows else (0, 0, 0, 0.0)
     run = total - skipped
     print(f"### {title}\n")
@@ -24,8 +27,10 @@ def main(title: str, reports: str, coverage: str | None = None) -> None:
     print("| Tests | Passed | Failed | Skipped | Pass rate | Time |\n| --- | --- | --- | --- | --- | --- |")
     rate = f"{100 * (run - failed) / run:.1f}%" if run else "-"
     print(f"| {total} | {run - failed} | {failed} | {skipped} | {rate} | {seconds:.0f} s |\n")
-    for name in failures:
+    for name, reason in failures:
         print(f"- Failed: {name}")
+        # GitHub shows this line as an annotation of the run.
+        print(f"::error title={name}::{reason}", file=sys.stderr)
     if coverage and Path(coverage).is_file():
         with open(coverage, encoding="utf-8", newline="") as source:
             data = list(csv.DictReader(source))
