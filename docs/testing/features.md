@@ -18,7 +18,7 @@ These rules describe the current behavior. Use them as the expected results of t
 
 | Visitor | Can open |
 | --- | --- |
-| Not signed in | Sign-in, registration and password recovery |
+| Not signed in | Published jobs, sign-in, registration and password recovery |
 | Candidate | Own CVs, own simulations and published jobs |
 | Administrator | Job administration, user accounts and roles |
 

@@ -46,7 +46,7 @@ function requirementsFor(form, descriptionChanged) {
 }
 
 export const managedJobs = async () => (await pageItems(managed)).map(row => ({
-  ...row, status: status(row), createdAt: row.createdAt.slice(0, 10),
+  ...row, status: status(row),
   draftVersion: row.status === 'DRAFT' ? row.version : null,
   publishedVersion: row.status === 'PUBLISHED' ? row.version : null,
 }))

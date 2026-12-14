@@ -124,10 +124,12 @@ test('administrator job writes follow Java revisions and publish a candidate-vis
         assert.deepEqual(body, { sourceJobVersionId: 'VERSION' })
         return reply({ ...row, status: 'DRAFT', version: 2 })
       }
+      if (pathname === base) return reply({ items: [row], total: 1 })
       assert.equal(pathname, '/api/v1/candidate/jobs')
       return reply({ items: row.status === 'PUBLISHED' ? [row] : [], total: 1 })
     }
     await jobs.createJob({ title: 'Engineer', description: 'Build Java services.' })
+    assert.equal((await jobs.managedJobs())[0].createdAt, '2026-11-04T12:00:00Z', 'sorting needs the time, not only the date')
     const draft = await jobs.jobDraft('JOB')
     Object.assign(draft.form, { title: 'Backend Engineer', activeCriteria: ['Skills'], percentages: ['100', '0', '0', '0', '0'] })
     draft.form.requirements.push({ id: 'java', category: 'Skills', payloadText: '{"assessedSkillCodes":["JAVA"]}',

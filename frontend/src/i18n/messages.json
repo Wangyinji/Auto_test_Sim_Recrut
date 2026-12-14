@@ -143,10 +143,6 @@
     "zh": "人力资源",
     "fr": "RH"
   },
-  "Researcher": {
-    "zh": "研究员",
-    "fr": "Chercheur"
-  },
   "Research": {
     "zh": "研究",
     "fr": "Recherche"
@@ -2739,10 +2735,6 @@
     "zh": "候选人",
     "fr": "CANDIDAT"
   },
-  "RESEARCHER": {
-    "zh": "研究员",
-    "fr": "CHERCHEUR"
-  },
   "ADMIN": {
     "zh": "管理员",
     "fr": "ADMINISTRATEUR"
@@ -4412,135 +4404,179 @@
     "fr": "Connectez-vous pour accéder à votre espace de travail."
   },
   "Candidate profile": {
+    "zh": "候选人资料",
     "fr": "Profil du candidat"
   },
   "Print profile": {
+    "zh": "打印资料",
     "fr": "Imprimer le profil"
   },
   "Candidate heading": {
+    "zh": "候选人概述",
     "fr": "En-tête du candidat"
   },
   "Anonymised candidate": {
+    "zh": "匿名候选人",
     "fr": "Candidat anonymisé"
   },
   "Name not provided": {
+    "zh": "未提供姓名",
     "fr": "Nom non renseigné"
   },
   "No CV information to show yet. Add or confirm your CV information first.": {
+    "zh": "暂无可显示的简历信息，请先添加或确认简历信息。",
     "fr": "Aucune information de CV à afficher pour le moment. Ajoutez ou confirmez d’abord vos informations."
   },
   "Overview": {
+    "zh": "概览",
     "fr": "Aperçu"
   },
   "Contact": {
+    "zh": "联系方式",
     "fr": "Contact"
   },
   "Languages & more": {
+    "zh": "语言及其他",
     "fr": "Langues et plus"
   },
   "Candidate overview": {
+    "zh": "候选人概览",
     "fr": "Aperçu du candidat"
   },
   "Based on the reviewed CV information": {
+    "zh": "基于已核对的简历信息",
     "fr": "D’après les informations de CV vérifiées"
   },
   "Work experience": {
+    "zh": "工作经验",
     "fr": "Expériences listées"
   },
   "Projects listed": {
+    "zh": "所列项目",
     "fr": "Projets listés"
   },
   "Skills listed": {
+    "zh": "所列技能",
     "fr": "Compétences listées"
   },
   "Languages listed": {
+    "zh": "所列语言",
     "fr": "Langues listées"
   },
   "Professional experience": {
+    "zh": "职业经历",
     "fr": "Expérience professionnelle"
   },
   "Not provided": {
+    "zh": "未提供",
     "fr": "Non renseigné"
   },
   "Project highlights": {
+    "zh": "项目亮点",
     "fr": "Projets marquants"
   },
   "Key skills": {
+    "zh": "核心技能",
     "fr": "Compétences clés"
   },
   "Contact information": {
+    "zh": "联系信息",
     "fr": "Coordonnées"
   },
   "{count} skills": {
+    "zh": "{count} 项技能",
     "fr": "{count} compétences"
   },
   "Present": {
+    "zh": "至今",
     "fr": "Aujourd’hui"
   },
   "CV view": {
+    "zh": "简历视图",
     "fr": "Affichage du CV"
   },
   "Profile view": {
+    "zh": "资料视图",
     "fr": "Vue profil"
   },
   "Detailed facts": {
+    "zh": "详细信息",
     "fr": "Informations détaillées"
   },
   "Edit information": {
+    "zh": "编辑信息",
     "fr": "Modifier les informations"
   },
   "Profile preview": {
+    "zh": "资料预览",
     "fr": "Aperçu du profil"
   },
   "Confirmed CV": {
+    "zh": "已确认的简历",
     "fr": "CV confirmé"
   },
   "Draft preview": {
+    "zh": "草稿预览",
     "fr": "Aperçu du brouillon"
   },
   "Recruiter candidate profile · extracted from CV": {
+    "zh": "招聘者视角的候选人资料 · 提取自简历",
     "fr": "Profil candidat pour recruteur · extrait du CV"
   },
   "{count} education entries": {
+    "zh": "{count} 条教育经历",
     "fr": "{count} formations"
   },
   "{count} work experience entries": {
+    "zh": "{count} 条工作经历",
     "fr": "{count} expériences professionnelles"
   },
   "{count} projects": {
+    "zh": "{count} 个项目",
     "fr": "{count} projets"
   },
   "As provided in the CV": {
+    "zh": "以简历所写为准",
     "fr": "Tel qu’indiqué dans le CV"
   },
   "Listed in the CV skills section": {
+    "zh": "列于简历技能栏目",
     "fr": "Listées dans la rubrique compétences du CV"
   },
   "Also mentioned in experience or projects": {
+    "zh": "在经历或项目中也有提及",
     "fr": "Également mentionnées dans les expériences ou projets"
   },
   "Languages, interests & associations": {
+    "zh": "语言、兴趣与社团",
     "fr": "Langues, centres d’intérêt et associations"
   },
   "Additional CV information": {
+    "zh": "其他简历信息",
     "fr": "Informations complémentaires du CV"
   },
   "Source: reviewed CV information · not independently verified": {
+    "zh": "来源：已核对的简历信息 · 未经独立核实",
     "fr": "Source : informations du CV vérifiées · non contrôlées de manière indépendante"
   },
   "Print / save all tabs": {
+    "zh": "打印 / 保存所有标签页",
     "fr": "Imprimer / enregistrer tous les onglets"
   },
   "{count} education entry": {
+    "zh": "{count} 条教育经历",
     "fr": "{count} formation"
   },
   "{count} work experience entry": {
+    "zh": "{count} 条工作经历",
     "fr": "{count} expérience professionnelle"
   },
   "{count} project": {
+    "zh": "{count} 个项目",
     "fr": "{count} projet"
   },
   "{count} skill": {
+    "zh": "{count} 项技能",
     "fr": "{count} compétence"
   },
   "All locations": {
@@ -4778,5 +4814,25 @@
   "Requirement {id} needs a JSON object.": {
     "zh": "要求 {id} 需要一个 JSON 对象。",
     "fr": "L’exigence {id} doit être un objet JSON."
+  },
+  "Confirmed": {
+    "zh": "已确认",
+    "fr": "Confirmé"
+  },
+  "Extracting": {
+    "zh": "正在提取",
+    "fr": "Extraction en cours"
+  },
+  "Uploading": {
+    "zh": "正在上传",
+    "fr": "Envoi en cours"
+  },
+  "Workspace user": {
+    "zh": "用户",
+    "fr": "Utilisateur"
+  },
+  "The identity service did not return a token.": {
+    "zh": "身份服务未返回令牌。",
+    "fr": "Le service d’identité n’a pas renvoyé de jeton."
   }
 }

@@ -26,8 +26,8 @@ test('sorting never changes the source list', () => {
 
 test('administrators filter drafts and published jobs, including jobs without a summary', () => {
   const managed = [
-    { jobId: 'A', title: 'Java Developer', status: 'Published', createdAt: '2026-11-01' },
-    { jobId: 'B', title: 'Data Analyst', summary: 'SQL', status: 'Draft', createdAt: '2026-11-02' },
+    { jobId: 'A', title: 'Java Developer', status: 'Published', createdAt: '2026-11-02T08:00:00Z' },
+    { jobId: 'B', title: 'Data Analyst', summary: 'SQL', status: 'Draft', createdAt: '2026-11-02T09:00:00Z' },
   ]
   assert.deepEqual(ids(filterManagedJobs(managed, {})), ['B', 'A'])
   assert.deepEqual(ids(filterManagedJobs(managed, { status: 'Draft' })), ['B'])

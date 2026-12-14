@@ -32,13 +32,13 @@ test('supported languages persist safely and invalid or inaccessible storage fal
   }
 })
 
-test('UI catalogue entries require French and validate optional Chinese; technical and user text stays intact', () => {
+test('every UI catalogue entry has a French and a Chinese text; technical and user text stays intact', () => {
   assert.ok(Object.keys(messages).length > 1000)
   for (const [key, translations] of Object.entries(messages)) {
     assert.ok(translations && typeof translations === 'object' && !Array.isArray(translations), key)
     assert.ok(typeof translations.fr === 'string' && translations.fr.trim(), `fr: ${key}`)
+    assert.deepEqual(Object.keys(translations).sort(), ['fr', 'zh'], key)
     for (const [locale, text] of Object.entries(translations)) {
-      assert.ok(['zh', 'fr'].includes(locale), `${locale}: ${key}`)
       assert.ok(typeof text === 'string' && text.trim(), `${locale}: ${key}`)
     }
     assert.equal(translateFor(key, 'en'), key)
@@ -50,14 +50,11 @@ test('UI catalogue entries require French and validate optional Chinese; technic
   }
 })
 
-test('messages without Chinese translations fall back to English and interpolate parameters', () => {
-  const untranslated = Object.entries(messages).filter(([, translations]) => !Object.hasOwn(translations, 'zh'))
-  for (const [key] of untranslated) {
-    const params = Object.fromEntries([...key.matchAll(/\{(\w+)\}/g)].map(([, name]) => [name, 3]))
-    assert.equal(translateFor(key, 'zh', params), translateFor(key, 'en', params), key)
-  }
-  assert.equal(translateFor('{count} skills', 'zh', { count: 3 }), '3 skills')
-  assert.equal(translateFor(messages['Candidate profile'].fr, 'zh'), 'Candidate profile')
+test('messages interpolate parameters, and text without a translation stays in English', () => {
+  assert.equal(translateFor('{count} skills', 'fr', { count: 3 }), '3 comp\u00e9tences')
+  assert.equal(translateFor('{count} skills', 'zh', { count: 3 }), '3 \u9879\u6280\u80fd')
+  assert.equal(translateFor('A text without a translation', 'zh'), 'A text without a translation')
+  assert.equal(translateFor(messages['Candidate profile'].fr, 'zh'), messages['Candidate profile'].zh)
 })
 
 test('named messages retain parameter values and support legacy validation messages', () => {

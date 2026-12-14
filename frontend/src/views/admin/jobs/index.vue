@@ -23,7 +23,7 @@ watch(filters, () => { page.value = 1 })
 watch(pageSize, () => { page.value = 1 })
 const formatDate = (date) => new Intl.DateTimeFormat(dateLocale.value, {
   dateStyle: 'medium', timeZone: 'UTC',
-}).format(new Date(`${date}T00:00:00Z`))
+}).format(new Date(date))
 
 async function loadJobs() {
   const request = ++sequence
