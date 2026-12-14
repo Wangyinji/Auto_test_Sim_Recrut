@@ -49,8 +49,8 @@ class SimulationUiTest extends BrowserTest {
         button("Upload a new CV").click();
         page.getByLabel("Choose a PDF CV").setInputFiles(Settings.sampleCv());
         button("Upload and Extract").click();
-        assertThat(heading("Ready for Fact Review")).isVisible(slow());
-        button("Review CV").click();
+        // The page opens the review by itself when the extraction ends.
+        assertThat(heading("Confirm your CV information")).isVisible(slow());
 
         page.getByText("I have reviewed my CV information.").click();
         button("Confirm and Continue").click();
