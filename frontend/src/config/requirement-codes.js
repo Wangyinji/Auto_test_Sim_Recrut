@@ -1,5 +1,5 @@
 // Suggested codes from model_artifacts/rules/objective-curated-v8-online-v1.json (catalogs).
-// They only fill the HR pickers; the server still validates each code against the active matching rule.
+// They only fill the requirement pickers; the server still validates each code against the active matching rule.
 export const requirementCodes = Object.freeze({
   skillCodes: ['JAVA', 'JAVASCRIPT', 'TYPESCRIPT', 'SPRING_BOOT', 'MYSQL', 'POSTGRESQL', 'SQL', 'PYTHON', 'GIT', 'DOCKER',
     'HTML', 'CSS', 'VUE', 'REACT', 'LINUX', 'RUST', 'ROCKSDB', 'WEBASSEMBLY'],

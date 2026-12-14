@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import vm from 'node:vm'
 import { createServer } from 'vite'
 import { uiMessage } from '../src/utils/ui-message.js'
 
@@ -41,17 +39,4 @@ test('connected requests normalize business and HTTP errors without changing res
       data: { code: 200, data: { filename: localizedMessage + '.pdf' } } })
     assert.equal((await pageRequest('/test')).filename, localizedMessage + '.pdf')
   } finally { await server.close() }
-})
-
-test('standalone resume workspace handles localized fetch and service errors in English', async () => {
-  const root = new URL('../public/resume-workspace/', import.meta.url)
-  const context = vm.createContext({
-    document: { querySelector: () => ({ content: 'test-token' }) },
-    fetch: async () => ({ ok: false, json: async () => ({ code: 500, message: localizedMessage }) }),
-  })
-  vm.runInContext(await readFile(new URL('core/dom.js', root), 'utf8'), context)
-  vm.runInContext(await readFile(new URL('services/client.js', root), 'utf8'), context)
-  await assert.rejects(vm.runInContext('api("/test")', context), /request could not be completed/)
-  context.fetch = async () => { throw new Error(localizedMessage) }
-  await assert.rejects(vm.runInContext('api("/test")', context), /service is unavailable/)
 })

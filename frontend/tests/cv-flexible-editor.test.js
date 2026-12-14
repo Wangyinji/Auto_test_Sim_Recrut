@@ -1,9 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeSection, makeSkill, readSupplement, putSkill, removeSkill, skillItems, sectionTextLimit } from '../src/utils/cv-supplements.js'
-import { demoCvFacts, applyDemoCvFacts } from '../src/utils/demo-cv-editor.js'
-import { copyProfessionalDraft, validateReviewDraft } from '../src/utils/review-validation.js'
-import { createReviewDraft } from '../src/mock/review-draft.js'
 
 const original = () => ({ personal: [{ fieldCode: 'EMAIL', value: 'candidate@example.test' }],
   skills: [{ skillCode: 'JAVA', evidence: { source: 'EXTRACTED', page: 1, text: 'Java developer' } }],
@@ -48,20 +45,4 @@ test('custom headings, multiline content and extracted other facts remain distin
   assert.throws(() => makeSection('Portfolio', 'x'.repeat(sectionTextLimit('Portfolio') + 1)), /2,000/)
   const full = original(); full.other = Array.from({ length: 100 }, () => makeSection('Example'))
   assert.throws(() => putSkill(full, 'New skill'), /100/)
-})
-
-test('demo edits preserve per-field validation, provenance and supplemental content through its save projection', () => {
-  const draft = createReviewDraft('missing')
-  const oldSkills = structuredClone(draft.professional.skills)
-  const oldErrors = validateReviewDraft(draft, true)
-  const edited = putSkill(demoCvFacts(draft), 'Event planning')
-  edited.other.push(makeSection('Portfolio', 'A public design portfolio'))
-  applyDemoCvFacts(draft, edited)
-  const saved = copyProfessionalDraft(draft)
-  assert.deepEqual(saved.professional.skills, oldSkills)
-  assert.deepEqual(validateReviewDraft(saved, true), oldErrors)
-  assert.equal(skillItems(demoCvFacts(saved)).at(-1).name, 'Event planning')
-  assert.equal(readSupplement(saved.supplements[1]).text, 'A public design portfolio')
-  saved.supplements[0].value = 'Changed copy'
-  assert.notEqual(saved.supplements[0].value, draft.supplements[0].value)
 })

@@ -1,14 +1,11 @@
 <script setup>
-import { demoMode } from '../../../config/runtime.js'
 import { t } from '../../../i18n/index.js'
-import { publicRequirementLabel } from '../../../api/jobs.js'
+import { jobDetail, publicRequirementLabel } from '../../../api/jobs.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElAlert, ElButton, ElEmpty, ElSkeleton, ElTag } from 'element-plus'
+import { ElAlert, ElButton, ElEmpty, ElSkeleton } from 'element-plus'
 import CandidateLayout from '../../../layouts/CandidateLayout.vue'
-import { loadJobDetail } from '../../../mock/job-details.js'
 import { formatPublishedDate } from '../../../utils/job-list.js'
-import { caseCreationScenario, jobDetailScenario } from '../../../config/demo.js'
 import { useCasesStore } from '../../../store/modules/cases.js'
 import { useAuthStore } from '../../../store/modules/auth.js'
 import { cvContext, resumeQuery } from '../../../utils/cv-workflow.js'
@@ -18,7 +15,7 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const cases = useCasesStore()
-const resumeId = computed(() => !demoMode ? cvContext(route.query).resumeId : '')
+const resumeId = computed(() => cvContext(route.query).resumeId)
 const creatingCase = ref(false)
 const creationError = ref('')
 const job = ref(null)
@@ -27,18 +24,8 @@ const loadError = ref('')
 let loadSequence = 0
 let pageActive = true
 
-const keyInformation = computed(() => job.value ? (!demoMode ? [
-  ['Location', job.value.location || t('Not specified')], ['Published Version', job.value.version]] : [
-  ['Employment Type', job.value.employmentType], ['Location', job.value.location],
-  ['Category', job.value.category], ['Required Experience', job.value.requirements.experience],
-  ['Education Level', job.value.requirements.education],
-  ['Language Requirement', job.value.requirements.language],
-  ['Application Deadline', formatPublishedDate(job.value.applicationDeadline)],
-  ['Published Version', job.value.version],
-]) : [])
-const companyInformation = computed(() => job.value ? [
-  ['Company', job.value.company], ['Industry', job.value.industry],
-  ['Company Size', job.value.companySize],
+const keyInformation = computed(() => job.value ? [
+  ['Location', job.value.location || t('Not specified')], ['Published Version', job.value.version],
 ] : [])
 
 async function loadDetails() {
@@ -48,7 +35,7 @@ async function loadDetails() {
   job.value = null
   creationError.value = ''
   try {
-    const result = await loadJobDetail(route.params.jobId, jobDetailScenario)
+    const result = await jobDetail(route.params.jobId)
     if (sequence === loadSequence) job.value = result
   } catch (error) {
     if (sequence === loadSequence) {
@@ -66,21 +53,19 @@ onBeforeUnmount(() => { loadSequence += 1; pageActive = false })
 async function startSimulation() {
   if (creatingCase.value || !job.value) return
   // Visitors can read the job; a simulation needs a Candidate account and returns here after sign-in.
-  if (!auth.isDemoSignedIn) { await router.push(authPageRoute('Login', route.fullPath)); return }
-  if (!auth.hasDemoRole('Candidate')) { creationError.value = 'Only Candidate accounts can start a simulation.'; return }
+  if (!auth.isSignedIn) { await router.push(authPageRoute('Login', route.fullPath)); return }
+  if (!auth.hasRole('Candidate')) { creationError.value = 'Only Candidate accounts can start a simulation.'; return }
   creatingCase.value = true
   creationError.value = ''
   const displayedJob = job.value
   const displayedResumeId = resumeId.value
   try {
-    const caseId = await cases.createCase(displayedJob, caseCreationScenario)
+    const caseId = await cases.createCase(displayedJob)
     if (pageActive && route.name === 'JobDetail' && route.params.jobId === displayedJob.jobId) {
       await router.push({ name: 'CvUpload', params: { caseId }, query: resumeQuery(displayedResumeId) })
-    } else if (demoMode) {
-      cases.deleteCase(caseId)
     }
   } catch (error) {
-    creationError.value = error.message || 'Unable to create the demo case. Please try again.'
+    creationError.value = error.message || 'Unable to create the case. Please try again.'
   } finally {
     creatingCase.value = false
   }
@@ -115,22 +100,19 @@ async function startSimulation() {
         <RouterLink class="back-link" :to="{ name: 'PublishedJobs' }">{{ $t("Back to Jobs") }}</RouterLink>
       </div>
       <template v-else>
-        <ElAlert v-if="resumeId" class="demo-notice" type="info" :closable="false" :title="$t('Your library CV will be preselected in the next step. You can choose a different CV before continuing.')" />
+        <ElAlert v-if="resumeId" class="page-notice" type="info" :closable="false" :title="$t('Your library CV will be preselected in the next step. You can choose a different CV before continuing.')" />
         <div class="detail-heading">
           <div>
             <h1>{{ job.title }}</h1>
             <div class="job-meta">
-              <span v-if="job.company">{{ job.company }}</span><span v-if="job.location">{{ job.location }}</span>
-              <ElTag v-if="job.employmentType">{{ job.employmentType }}</ElTag>
+              <span v-if="job.location">{{ job.location }}</span>
               <span>{{ $t("Published on") }} <time :datetime="job.publishedAt">{{ formatPublishedDate(job.publishedAt) }}</time></span>
             </div>
           </div>
           <ElButton type="primary" size="large" :loading="creatingCase" :disabled="creatingCase"
-            :aria-describedby="demoMode ? 'simulation-notice' : undefined" @click="startSimulation">{{ $t(creatingCase ? 'Creating Case...' : auth.isDemoSignedIn ? 'Start Simulation' : 'Sign in to start a simulation') }}</ElButton>
+            @click="startSimulation">{{ $t(creatingCase ? 'Creating Case...' : auth.isSignedIn ? 'Start Simulation' : 'Sign in to start a simulation') }}</ElButton>
         </div>
-        <ElAlert v-if="demoMode" id="simulation-notice" class="demo-notice" type="info" :closable="false"
-          :title="$t(&quot;Frontend demo: Start Simulation creates a temporary case in memory and opens the PDF upload demo. No backend case or real assessment is created.&quot;)" />
-        <ElAlert v-if="creationError" class="demo-notice" type="error" :closable="false" :title="$t(creationError)" />
+        <ElAlert v-if="creationError" class="page-notice" type="error" :closable="false" :title="$t(creationError)" />
         <div class="detail-grid">
           <div class="panel-column">
             <section class="detail-panel" aria-labelledby="description-title">
@@ -139,21 +121,13 @@ async function startSimulation() {
             </section>
             <section class="detail-panel" aria-labelledby="requirements-title">
               <h2 id="requirements-title">{{ $t("Requirements") }}</h2>
-              <template v-if="demoMode"><h3>{{ $t("Key Responsibilities") }}</h3>
-              <ul><li v-for="item in job.requirements.responsibilities" :key="item">{{ item }}</li></ul>
-              <h3>{{ $t("Qualifications") }}</h3>
-              <ul><li v-for="item in job.requirements.qualifications" :key="item">{{ item }}</li></ul></template>
-              <ul v-else><li v-for="item in job.requirements" :key="item.requirementCode">{{ $t(publicRequirementLabel(item)) }}</li></ul>
+              <ul><li v-for="item in job.requirements" :key="item.requirementCode">{{ $t(publicRequirementLabel(item)) }}</li></ul>
             </section>
           </div>
           <div class="panel-column">
             <section class="detail-panel" aria-labelledby="information-title">
               <h2 id="information-title">{{ $t("Key Information") }}</h2>
               <dl><div v-for="[label, value] in keyInformation" :key="label"><dt>{{ $t(label) }}</dt><dd>{{ value }}</dd></div></dl>
-            </section>
-            <section v-if="demoMode" class="detail-panel" aria-labelledby="company-title">
-              <h2 id="company-title">{{ $t("Additional Information") }}</h2>
-              <dl><div v-for="[label, value] in companyInformation" :key="label"><dt>{{ $t(label) }}</dt><dd>{{ value }}</dd></div></dl>
             </section>
           </div>
         </div>
@@ -171,7 +145,7 @@ async function startSimulation() {
 .detail-heading > div { min-width: 0; }
 h1 { margin: 0; color: var(--sr-ink); font-size: 28px; line-height: 1.4; letter-spacing: -0.7px; overflow-wrap: anywhere; }
 .job-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 16px; color: var(--sr-text-muted); font-size: 13px; line-height: 1.7; }
-.demo-notice { margin-bottom: 22px; }
+.page-notice { margin-bottom: 22px; }
 .detail-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; }
 .panel-column { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .detail-panel, .state-panel { padding: 24px; border: 1px solid var(--sr-border); border-radius: 10px; background: white; }

@@ -13,7 +13,7 @@ async function settle(condition) {
   assert.ok(condition(), 'results did not reach the expected state')
 }
 
-test('connected result page updates partial ML results, survives an outage and stops polling after completion', async t => {
+test('the result page waits for the score, survives an outage and stops polling after completion', async t => {
   const server = await createServer({ mode: 'connected', root: fileURLToPath(new URL('../', import.meta.url)),
     server: { middlewareMode: true, hmr: false }, appType: 'custom' })
   let app
@@ -22,14 +22,12 @@ test('connected result page updates partial ML results, survives an outage and s
     const { useCasesStore } = await server.ssrLoadModule('/src/store/modules/cases.js')
     const pinia = createPinia(), cases = useCasesStore(pinia)
     let status = 'AUTOMATED_RUNNING', reads = 0, outage = false
-    cases.loadConnectedCase = async caseId => ({ caseId, processingStatus: status, confirmedAt: new Date().toISOString() })
+    cases.loadCase = async caseId => ({ caseId, processingStatus: status, confirmedAt: new Date().toISOString() })
     cases.loadResults = async caseId => {
       reads++
       if (outage) throw new Error('Temporary results outage')
-      return { caseId, automatedStatus: status, objective: { displayScore: 100 },
-        neutral: status === 'AUTOMATED_COMPLETE' ? { acceptanceScore: 0.8 } : null,
-        biased: status === 'AUTOMATED_COMPLETE' ? { acceptanceScore: 0.7 } : null,
-        humans: { standard: { status: 'Not assigned' }, instructedBias: { status: 'Not assigned' } } }
+      return { caseId, automatedStatus: status,
+        objective: status === 'AUTOMATED_COMPLETE' ? { displayScore: 100 } : null }
     }
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/cases/:caseId/result', component }] })
     await router.push('/cases/CASE/result')
@@ -40,20 +38,19 @@ test('connected result page updates partial ML results, survives an outage and s
     while (vnode?.component && vnode.type !== component) vnode = vnode.component.subTree
     const state = vnode.component.setupState
     await settle(() => state.results && !state.loading)
-    assert.equal(state.results.objective.displayScore, 100)
-    assert.equal(state.automatedStatus(null), 'Pending')
+    assert.equal(state.results.objective, null)
+    assert.equal(state.resultStatus, 'Pending')
     const initialReads = reads
     outage = true
     t.mock.timers.tick(2000)
     await settle(() => reads > initialReads && !state.busy)
-    assert.equal(state.results.objective.displayScore, 100, 'an outage must preserve the completed rule result')
+    assert.equal(state.results.caseId, 'CASE', 'an outage must keep the last known state')
     assert.equal(state.error, 'Temporary results outage')
     outage = false
     status = 'AUTOMATED_COMPLETE'
     t.mock.timers.tick(2000)
-    await settle(() => state.results?.biased?.acceptanceScore === 0.7 && !state.loading)
-    assert.equal(state.results.neutral.acceptanceScore, 0.8)
-    assert.equal(state.automatedStatus(state.results.biased), 'Complete')
+    await settle(() => state.results?.objective?.displayScore === 100 && !state.loading)
+    assert.equal(state.resultStatus, 'Complete')
     const completedReads = reads
     t.mock.timers.tick(6000)
     await new Promise(resolve => setImmediate(resolve))

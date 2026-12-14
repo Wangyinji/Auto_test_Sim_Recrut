@@ -27,7 +27,7 @@ onBeforeUnmount(() => clearTimeout(timer))
       <ElTag :type="status.type">{{ $t(status.label) }}</ElTag></div>
     <p role="status" aria-live="polite">{{ $t(status.description) }}</p>
     <p v-if="error" class="pdf-error" role="alert">{{ $t('PDF status could not be refreshed. Showing the last reported status; retry to check it.') }}</p>
-    <ElButton v-if="refreshable && source !== 'demo'" size="small" :loading="refreshing" :disabled="disabled" @click="emit('refresh')">{{ $t('Refresh PDF status') }}</ElButton>
+    <ElButton v-if="refreshable" size="small" :loading="refreshing" :disabled="disabled" @click="emit('refresh')">{{ $t('Refresh PDF status') }}</ElButton>
   </section>
 </template>
 

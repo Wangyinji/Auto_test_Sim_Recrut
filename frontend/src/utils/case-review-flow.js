@@ -29,32 +29,7 @@ export function createCaseReviewFlow(api, makeKey = () => crypto.randomUUID()) {
             state.facts = { professional: fresh.professional, confirmedAbsent: fresh.confirmedAbsent }
             onUpdate(copy(state), 'readDraft')
           })
-          if (state.model && !state.modelTextEdited) steps.push(async () => {
-            const fresh = await api.readModel()
-            if (fresh.revision !== state.revision) throw conflict()
-            if (typeof fresh.biography !== 'string') throw new Error('The model text could not be loaded. Retry this save.')
-            const changed = fresh.biography !== state.model.biography
-            if (changed && state.model.useText) state.previousModelText = state.model.biography
-            state.model.biography = fresh.biography
-            state.requiresModelReview = changed && state.model.useText
-            onUpdate(copy(state), 'readModel')
-          })
         }
-        if (state.attributesChanged) steps.push(write('saveAttributes', () => ({ attributes: state.attributes, revision: state.revision })))
-        // Retain manual text and portrait choices; changed automatic text must
-        // be shown and reviewed before it is saved or used for confirmation.
-        if (state.model) steps.push(write('saveModel', () => {
-          const { portraitBase64, ...model } = state.model
-          return {
-            ...model,
-            // Omitted text/portraits must stay omitted, including dormant local data.
-            name: model.useText ? model.name : '',
-            biography: model.useText ? model.biography : '',
-            portraitIndex: model.usePortrait ? model.portraitIndex : -1,
-            ...(model.usePortrait && portraitBase64 ? { portraitBase64 } : {}),
-            revision: state.revision,
-          }
-        }))
         if (state.confirm) steps.push(write('confirm', () => ({ revision: state.revision, confirmed: true })))
         pending = { state, steps, index: 0 }
       }
@@ -63,10 +38,6 @@ export function createCaseReviewFlow(api, makeKey = () => crypto.randomUUID()) {
         while (operation.index < operation.steps.length) {
           await operation.steps[operation.index]()
           operation.index++
-          if (operation.state.requiresModelReview) {
-            pending = null
-            return copy(operation.state)
-          }
         }
         pending = null
         return copy(operation.state)

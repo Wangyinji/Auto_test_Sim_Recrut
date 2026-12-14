@@ -7,9 +7,8 @@ import { ElAlert, ElButton, ElForm, ElFormItem, ElInput } from 'element-plus'
 import AuthLayout from '../../layouts/AuthLayout.vue'
 import PasswordInput from '../../components/simrecrut/PasswordInput.vue'
 import { passwordResetOptions, sendPasswordCode, resetPassword } from '../../api/login.js'
-import { validateConnectedEmail, validateConnectedPassword, validatePasswordConfirmation } from '../../utils/registration-validation.js'
+import { validateEmail, validateNewPassword, validatePasswordConfirmation } from '../../utils/registration-validation.js'
 import { removeToken } from '../../utils/auth.js'
-import { demoMode } from '../../config/runtime.js'
 import { authPageRoute } from '../../utils/auth-navigation.js'
 
 const router=useRouter(), formRef=ref()
@@ -18,11 +17,10 @@ const form=reactive({ email:'', challengeId:'', emailCode:'', password:'', confi
 const loading=ref(false), checking=ref(true), enabled=ref(false)
 const error=ref(''), feedback=ref(''), done=ref(false), cooldown=ref(0)
 let active=true, timer
-const rules={ email:[{validator:validateConnectedEmail,trigger:'blur'}], password:[{validator:validateConnectedPassword,trigger:'blur'}],
+const rules={ email:[{validator:validateEmail,trigger:'blur'}], password:[{validator:validateNewPassword,trigger:'blur'}],
   confirmation:[{validator:(_rule,value,callback)=>{ const message=validatePasswordConfirmation(form.password,value); callback(message?new Error(message):undefined) },trigger:'blur'}],
   emailCode:[{pattern:/^\d{6}$/,required:true,get message() { return t('Enter the six-digit email code.') },trigger:'blur'}] }
 onMounted(async()=>{
-  if (demoMode) { checking.value=false; return }
   try { const response=await passwordResetOptions(); if(active) enabled.value=response.data?.emailEnabled===true }
   catch { error.value='Unable to load email verification settings.' }
   finally { checking.value=false }
@@ -61,7 +59,7 @@ useLocalizedValidation(formRef)
     <p v-else>{{ $t("Verify your registered email address to set a new password.") }}</p>
     <ElAlert v-if="error" :title="$t(error)" type="error" :closable="false" />
     <p v-if="checking" role="status">{{ $t("Loading email settings...") }}</p>
-    <ElAlert v-else-if="!enabled" :title="$t(demoMode ? 'Password recovery is unavailable in the frontend demo. Use a built-in demo account to sign in.' : 'Email verification is not configured. Contact the administrator.')" type="info" :closable="false" />
+    <ElAlert v-else-if="!enabled" :title="$t('Email verification is not configured. Contact the administrator.')" type="info" :closable="false" />
     <template v-else-if="!done">
       <ElAlert v-if="feedback" :title="$t(feedback)" type="success" :closable="false" />
       <ElForm ref="formRef" :model="form" :rules="rules" label-position="top" :disabled="loading" @submit.prevent="submit">

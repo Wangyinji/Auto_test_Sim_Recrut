@@ -1,8 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildCvProfile, demoProfileFacts, formatPeriod } from '../src/utils/cv-profile.js'
+import { buildCvProfile, formatPeriod } from '../src/utils/cv-profile.js'
 import { makeSection, makeSkill } from '../src/utils/cv-supplements.js'
-import { createReviewDraft } from '../src/mock/review-draft.js'
 
 const extracted = text => ({ text, page: 1, source: 'EXTRACTED' })
 const facts = () => ({
@@ -64,18 +63,6 @@ test('periods format months and current roles', () => {
   assert.equal(formatPeriod('2023-02', null, true, 'en-GB', 'Present'), 'Feb 2023 – Present')
   assert.equal(formatPeriod('2021-01', '2022-06', false, 'en-GB'), 'Jan 2021 – Jun 2022')
   assert.equal(formatPeriod('', '', false), '')
-})
-
-test('demo drafts convert into a complete profile', () => {
-  const { professional, photoUrl } = demoProfileFacts(createReviewDraft())
-  const profile = buildCvProfile(professional, { photoUrl })
-  assert.equal(profile.name, 'Alex Martin')
-  assert.ok(profile.photo.startsWith('data:image/svg+xml'))
-  assert.deepEqual(profile.skills, ['Java', 'Vue', 'SQL'])
-  assert.equal(profile.experience[0].title, 'Software Engineer')
-  assert.equal(profile.projects[0].details, 'Built a Vue interface for recruitment workflows.')
-  assert.ok(!profile.contacts.some(item => item.code === 'GENDER'))
-  assert.equal(buildCvProfile(demoProfileFacts(createReviewDraft('empty')).professional).empty, true)
 })
 
 test('summary sections, location and evidence-only skills are surfaced separately', () => {

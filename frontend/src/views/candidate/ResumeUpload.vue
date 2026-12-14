@@ -9,9 +9,8 @@ import CvUploadCard from '../../components/simrecrut/CvUploadCard.vue'
 import OriginalPdfStatus from '../../components/simrecrut/OriginalPdfStatus.vue'
 import { originalPdfStatus } from '../../utils/original-pdf-status.js'
 import { listResumes, importResume, resumeAction, getResume, deleteResume } from '../../api/resumes.js'
-import { demoMode } from '../../config/runtime.js'
 import useUserStore from '../../store/modules/user.js'
-import { cvContext, cvReviewRoute, cvRevisionRoute, cvSelectionRoute, jobsForResume, reusableCv } from '../../utils/cv-workflow.js'
+import { cvContext, cvReviewRoute, cvSelectionRoute, jobsForResume, reusableCv } from '../../utils/cv-workflow.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -29,12 +28,12 @@ const displayName = ref('')
 const editingId = ref('')
 const editingName = ref('')
 const rowBusy = ref('')
-const canEdit = computed(() => !demoMode && user.permissions.includes('simrecrut:resume:edit'))
-const canDelete = computed(() => !demoMode && user.permissions.includes('simrecrut:resume:delete'))
+const canEdit = computed(() => user.permissions.includes('simrecrut:resume:edit'))
+const canDelete = computed(() => user.permissions.includes('simrecrut:resume:delete'))
 // The library label defaults to the file name without its .pdf extension.
 const defaultName = computed(() => selected.value?.name?.replace(/\.pdf$/i, '') || '')
 const nameOf = row => row.display_name || row.filename
-const canUpload = computed(() => !demoMode && user.permissions.includes('simrecrut:resume:upload'))
+const canUpload = computed(() => user.permissions.includes('simrecrut:resume:upload'))
 const controller = new AbortController()
 let active = true
 let importKey
@@ -43,7 +42,7 @@ let cleanKey
 const statusLabels = { UPLOADED: 'Ready to extract', EXTRACTING: 'Extracting facts',
   REVIEW_REQUIRED: 'Ready for review', CONFIRMED: 'Confirmed', FAILED: 'Extraction failed' }
 async function refresh({ quiet = false } = {}) {
-  if (demoMode || refreshing.value) return
+  if (refreshing.value) return
   refreshing.value = true
   if (!quiet) loading.value = true
   listError.value = ''
@@ -160,8 +159,6 @@ onUnmounted(() => {
     </div></div>
     <el-alert v-if="context.caseId" class="context-notice" type="info" :closable="false" :title="$t('Review or choose a confirmed CV, then return to your simulation.')" />
     <el-button v-if="context.caseId" class="return-to-case" @click="router.push(cvSelectionRoute(context.caseId))">{{ $t('Back to CV selection') }}</el-button>
-    <el-alert v-if="demoMode" :title="$t(&quot;Sign in to the connected service to upload a real CV.&quot;)"
-      type="info" :closable="false" />
     <section class="upload-section" aria-labelledby="upload-title">
       <h2 id="upload-title">{{ $t("Upload your CV") }}</h2>
       <p>{{ $t("Your original PDF stays temporary. Review the extracted facts before confirming them.") }}</p>
@@ -183,7 +180,7 @@ onUnmounted(() => {
     </section>
     <section class="library" aria-labelledby="library-title" :aria-busy="loading">
       <div class="library-heading"><h2 id="library-title">{{ $t("Your CV library") }}</h2>
-        <el-button :loading="refreshing" :disabled="busy || demoMode" @click="refresh">{{ $t("Refresh list") }}</el-button>
+        <el-button :loading="refreshing" :disabled="busy" @click="refresh">{{ $t("Refresh list") }}</el-button>
       </div>
       <el-alert v-if="listError" :title="$t(listError)" type="error" show-icon :closable="false" />
       <p v-if="loading" role="status">{{ $t("Loading your CVs...") }}</p>
@@ -203,7 +200,7 @@ onUnmounted(() => {
         <el-table-column prop="filename" :label="$t(&quot;File&quot;)" min-width="180" />
         <el-table-column :label="$t(&quot;Status&quot;)" min-width="160"><template #default="{ row }">
           <el-tag :type="row.status === 'FAILED' ? 'danger' : row.confirmed ? 'success' : 'info'">
-            {{ $t(row.cloud_revision === row.revision ? 'Published' : statusLabels[row.status] || row.status) }}
+            {{ $t(statusLabels[row.status] || row.status) }}
           </el-tag>
           <OriginalPdfStatus :record="row" compact />
         </template></el-table-column>
@@ -215,7 +212,6 @@ onUnmounted(() => {
             <el-button v-if="reusableCv(row)" size="small" type="primary" :disabled="busy || !!rowBusy" @click="useForSimulation(row)">{{ $t(context.caseId ? 'Use for this simulation' : 'Use for a simulation') }}</el-button>
             <el-button size="small" :disabled="busy" @click="router.push(cvReviewRoute(row.id, context.caseId))">
               {{ $t(row.confirmed ? 'View facts' : 'Review facts') }}</el-button>
-            <el-button v-if="canEdit && reusableCv(row)" size="small" :disabled="busy || !!rowBusy" @click="router.push(cvRevisionRoute(row.id, context.caseId))">{{ $t('Edit a revised copy') }}</el-button>
             <el-button v-if="canDelete" size="small" type="danger" plain :loading="rowBusy === row.id"
               :disabled="busy || (!!rowBusy && rowBusy !== row.id)" @click="removeRow(row)">{{ $t("Delete") }}</el-button>
           </div>

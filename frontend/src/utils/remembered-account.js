@@ -8,7 +8,7 @@ export function readRememberedIdentifier() {
   }
 }
 
-/** Store only the account identifier. Passwords and demo sessions are never persisted. */
+/** Store only the account identifier. Passwords are never persisted. */
 export function saveRememberedIdentifier(identifier, rememberMe) {
   try {
     if (rememberMe) {

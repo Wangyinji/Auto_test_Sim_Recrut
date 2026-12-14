@@ -7,8 +7,7 @@ export const cvContext = query => ({
 })
 export const resumeQuery = id => cvContext({ resumeId: id }).resumeId ? { resumeId: id } : {}
 export const caseQuery = id => cvContext({ caseId: id }).caseId ? { caseId: id } : {}
-export const cvReviewRoute = (id, caseId) => ({ name: 'ConnectedResumeReview', params: { id }, query: caseQuery(caseId) })
-export const cvRevisionRoute = (id, caseId) => ({ name: 'CreateResumeRevision', params: { id }, query: caseQuery(caseId) })
+export const cvReviewRoute = (id, caseId) => ({ name: 'ResumeReview', params: { id }, query: caseQuery(caseId) })
 export const cvSelectionRoute = (caseId, resumeId) => ({ name: 'CvUpload', params: { caseId }, query: resumeQuery(resumeId) })
 export const jobsForResume = resumeId => ({ name: 'PublishedJobs', query: resumeQuery(resumeId) })
 

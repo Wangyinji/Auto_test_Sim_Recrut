@@ -10,8 +10,6 @@ export default defineConfig(({ mode }) => {
     envDir: repositoryRoot,
     envPrefix: 'VITE_',
     define: {
-      'import.meta.env.VITE_APP_DEMO_MODE': JSON.stringify(mode === 'demo' ? 'true'
-        : mode === 'connected' ? 'false' : env.VITE_APP_DEMO_MODE || (mode === 'development' ? 'true' : 'false')),
       'import.meta.env.VITE_APP_BASE_API': JSON.stringify(mode === 'production'
         ? env.VITE_APP_PRODUCTION_BASE_API || '/prod-api' : env.VITE_APP_BASE_API || '/dev-api'),
     },

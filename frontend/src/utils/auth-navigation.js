@@ -32,21 +32,18 @@ export function resolvedAuthReturnPath(value, resolve) {
   } catch { return '' }
 }
 
-export function afterSignIn(value, auth, demoMode, resolve) {
+export function afterSignIn(value, auth, resolve) {
   const path = resolvedAuthReturnPath(value, resolve)
   if (path) return path
-  const name = !demoMode && auth.hasDemoRole('Admin') ? 'AdminUsers'
-    : !demoMode && auth.hasDemoRole('Candidate') ? 'ConnectedResumes' : 'DemoDashboard'
+  const name = auth.hasRole('Admin') ? 'AdminJobs' : auth.hasRole('Candidate') ? 'MyResumes' : 'Dashboard'
   return { name }
 }
 
-export function authGuardDestination(to, auth, demoMode, resolve) {
-  if (to.meta.requiresDemoSession && !auth.isDemoSignedIn) return authPageRoute('Login', to.fullPath)
-  if (to.meta.demoRole && !auth.hasDemoRole(to.meta.demoRole)) return { name: 'Forbidden' }
-  if (to.meta.demoRoles && !to.meta.demoRoles.some(role => auth.hasDemoRole(role))) return { name: 'Forbidden' }
-  if (!demoMode && to.meta.demoOnly) return { name: 'AssignPrimaryReviews' }
-  if (['Login', 'Register'].includes(to.name) && auth.isDemoSignedIn) {
-    return afterSignIn(to.query.redirect, auth, demoMode, resolve)
+export function authGuardDestination(to, auth, resolve) {
+  if (to.meta.requiresSession && !auth.isSignedIn) return authPageRoute('Login', to.fullPath)
+  if (to.meta.role && !auth.hasRole(to.meta.role)) return { name: 'Forbidden' }
+  if (['Login', 'Register'].includes(to.name) && auth.isSignedIn) {
+    return afterSignIn(to.query.redirect, auth, resolve)
   }
 }
 

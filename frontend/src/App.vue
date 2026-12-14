@@ -10,13 +10,13 @@ const route = useRoute()
 const auth = useAuthStore()
 // Unmount private pages as soon as the session ends. A page's unsaved-change
 // guard must never keep the previous user's CV visible after sign-out.
-const canRenderRoute = computed(() => !route.meta.requiresDemoSession || auth.isDemoSignedIn)
-const wizardPages = ['HrJobEdit', 'HrJobRequirements', 'HrJobWeights']
+const canRenderRoute = computed(() => !route.meta.requiresSession || auth.isSignedIn)
+const wizardPages = ['AdminJobEdit', 'AdminJobRequirements', 'AdminJobWeights']
 const routeKey = computed(() => wizardPages.includes(route.name)
-  ? `hr-job-wizard-${route.params.jobId}`
+  ? `job-wizard-${route.params.jobId}`
   : route.path)
-const pageKey = computed(() => route.meta.requiresDemoSession
-  ? `${auth.demoUser?.username}:${routeKey.value}` : routeKey.value)
+const pageKey = computed(() => route.meta.requiresSession
+  ? `${auth.currentUser?.username}:${routeKey.value}` : routeKey.value)
 </script>
 
 <template>

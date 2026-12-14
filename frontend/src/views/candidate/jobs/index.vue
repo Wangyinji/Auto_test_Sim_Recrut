@@ -1,29 +1,25 @@
 <script setup>
-import { demoMode } from '../../../config/runtime.js'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElAlert, ElButton, ElEmpty, ElInput, ElOption, ElPagination, ElSelect, ElSkeleton } from 'element-plus'
 import CandidateLayout from '../../../layouts/CandidateLayout.vue'
 import JobCard from '../../../components/simrecrut/JobCard.vue'
-import { loadPublishedJobs } from '../../../mock/jobs.js'
+import { publishedJobs } from '../../../api/jobs.js'
 import { filterPublishedJobs } from '../../../utils/job-list.js'
-import { jobsScenario } from '../../../config/demo.js'
 import { useRoute, useRouter } from 'vue-router'
 import { cvContext } from '../../../utils/cv-workflow.js'
 
 const jobs = ref([])
 const route = useRoute(), router = useRouter()
-const resumeId = computed(() => !demoMode ? cvContext(route.query).resumeId : '')
+const resumeId = computed(() => cvContext(route.query).resumeId)
 const loading = ref(true)
 const loadError = ref('')
 const page = ref(1)
 const pageSize = 6
-const filters = reactive({ keyword: '', category: '', location: '', employmentType: '', sort: 'latest' })
+const filters = reactive({ keyword: '', location: '', sort: 'latest' })
 const filteredJobs = computed(() => filterPublishedJobs(jobs.value, filters))
 const visibleJobs = computed(() => filteredJobs.value.slice((page.value - 1) * pageSize, page.value * pageSize))
-const categories = computed(() => [...new Set(jobs.value.map((job) => job.category))].sort())
-const locations = computed(() => [...new Set(jobs.value.map((job) => job.location))].sort())
-const employmentTypes = computed(() => [...new Set(jobs.value.map((job) => job.employmentType))].sort())
-const hasFilters = computed(() => Boolean(filters.keyword || filters.category || filters.location || filters.employmentType))
+const locations = computed(() => [...new Set(jobs.value.map((job) => job.location).filter(Boolean))].sort())
+const hasFilters = computed(() => Boolean(filters.keyword || filters.location))
 
 watch(filters, () => { page.value = 1 })
 
@@ -31,7 +27,7 @@ async function loadJobs() {
   loading.value = true
   loadError.value = ''
   try {
-    jobs.value = await loadPublishedJobs(jobsScenario)
+    jobs.value = await publishedJobs()
     page.value = 1
   } catch (error) {
     jobs.value = []
@@ -42,7 +38,7 @@ async function loadJobs() {
 }
 
 function clearFilters() {
-  Object.assign(filters, { keyword: '', category: '', location: '', employmentType: '', sort: 'latest' })
+  Object.assign(filters, { keyword: '', location: '', sort: 'latest' })
   page.value = 1
 }
 
@@ -56,35 +52,19 @@ onMounted(loadJobs)
         <h1 id="jobs-title">{{ $t("Published Jobs") }}</h1>
         <p>{{ $t("Browse available job postings for your next recruitment simulation.") }}</p>
       </div>
-      <section v-if="resumeId" class="cv-context" aria-live="polite"><p>{{ $t('A library CV is selected. Choose a job to use it in a simulation.') }}</p><ElButton @click="router.push({ name: 'ConnectedResumes' })">{{ $t('Change CV') }}</ElButton></section>
-      <ElAlert v-if="demoMode" class="demo-notice" type="info" :closable="false"
-        :title="$t(&quot;Frontend demo: search, filters and sorting use local mock data. Open My simulations to continue or delete your retained demo cases.&quot;)" />
+      <section v-if="resumeId" class="cv-context" aria-live="polite"><p>{{ $t('A library CV is selected. Choose a job to use it in a simulation.') }}</p><ElButton @click="router.push({ name: 'MyResumes' })">{{ $t('Change CV') }}</ElButton></section>
 
       <form class="job-filters" :aria-label="$t(&quot;Filter published jobs&quot;)" @submit.prevent>
         <div class="search-field">
           <label for="job-search">{{ $t("Search jobs") }}</label>
           <ElInput id="job-search" v-model="filters.keyword" clearable :disabled="loading || Boolean(loadError)"
-            :placeholder="$t(&quot;Search by title, company or keyword&quot;)" autocomplete="off" />
+            :placeholder="$t(&quot;Search by title, location or keyword&quot;)" autocomplete="off" />
         </div>
-        <div v-if="demoMode">
-          <label id="category-label">{{ $t("Category") }}</label>
-          <ElSelect v-model="filters.category" :aria-label="$t(&quot;Category&quot;)" :empty-values="[null, undefined]" :disabled="loading || Boolean(loadError)">
-            <ElOption :label="$t(&quot;All Categories&quot;)" value="" />
-            <ElOption v-for="category in categories" :key="category" :label="$t(category)" :value="category" />
-          </ElSelect>
-        </div>
-        <div v-if="demoMode">
-          <label id="location-label">{{ $t("Location") }}</label>
-          <ElSelect v-model="filters.location" :aria-label="$t(&quot;Location&quot;)" :empty-values="[null, undefined]" :disabled="loading || Boolean(loadError)">
-            <ElOption :label="$t(&quot;All Locations&quot;)" value="" />
-            <ElOption v-for="location in locations" :key="location" :label="$t(location)" :value="location" />
-          </ElSelect>
-        </div>
-        <div v-if="demoMode">
-          <label id="type-label">{{ $t("Type") }}</label>
-          <ElSelect v-model="filters.employmentType" :aria-label="$t(&quot;Type&quot;)" :empty-values="[null, undefined]" :disabled="loading || Boolean(loadError)">
-            <ElOption :label="$t(&quot;All Types&quot;)" value="" />
-            <ElOption v-for="type in employmentTypes" :key="type" :label="$t(type)" :value="type" />
+        <div>
+          <label>{{ $t("Location") }}</label>
+          <ElSelect v-model="filters.location" clearable :placeholder="$t(&quot;All locations&quot;)"
+            :aria-label="$t(&quot;Location&quot;)" :disabled="loading || Boolean(loadError)">
+            <ElOption v-for="location in locations" :key="location" :label="location" :value="location" />
           </ElSelect>
         </div>
         <div>
@@ -134,7 +114,6 @@ onMounted(loadJobs)
 <style scoped>
 h1 { margin: 0; color: var(--sr-ink); font-size: 28px; letter-spacing: -0.7px; }
 .page-heading p { margin: 10px 0 22px; color: var(--sr-text-muted); font-size: 14px; line-height: 1.7; }
-.demo-notice { margin-bottom: 22px; }
 .cv-context { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:20px; padding:16px; background:var(--sr-primary-50); border-radius:9px; } .cv-context p { margin:0; color:var(--sr-text-secondary); font-size:13px; }
 .job-filters { display: grid; grid-template-columns: 2fr repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
 .job-filters > div { min-width: 0; }

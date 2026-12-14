@@ -1,6 +1,5 @@
 <script setup>
 import BrandMark from '../components/simrecrut/BrandMark.vue'
-import { demoMode } from '../config/runtime.js'
 import illustration from '../assets/recruitment-illustration.svg'
 
 defineProps({ titleId: { type: String, default: 'login-title' } })
@@ -12,16 +11,16 @@ defineProps({ titleId: { type: String, default: 'login-title' } })
       <section class="brand-panel" :aria-label="$t(&quot;About SimRecrut&quot;)">
         <div class="brand-intro">
           <BrandMark />
-          <p>{{ $t("A recruitment simulator for") }}<br class="desktop-break" /> {{ $t("fairness research") }}</p>
+          <p>{{ $t("See how your CV matches a job") }}</p>
         </div>
         <img class="recruitment-illustration" :src="illustration" alt="" />
-        <p class="brand-caption">{{ $t("Compare") }} <span>·</span> {{ $t("Understand") }} <span>·</span> {{ $t("Support Fairer Decisions") }}</p>
+        <p class="brand-caption">{{ $t("Upload") }} <span>·</span> {{ $t("Review") }} <span>·</span> {{ $t("Match") }}</p>
       </section>
       <section class="auth-card" :aria-labelledby="titleId">
         <slot />
       </section>
     </div>
-    <footer>{{ $t("SimRecrut") }} <span>·</span> {{ $t(demoMode ? 'Frontend demonstration' : 'Recruitment and fairness research') }}</footer>
+    <footer>{{ $t("SimRecrut") }} <span>·</span> {{ $t("Recruitment simulator") }}</footer>
   </main>
 </template>
 

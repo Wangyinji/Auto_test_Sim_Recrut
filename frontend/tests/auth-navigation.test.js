@@ -13,16 +13,16 @@ function navigation() {
     { path: '/candidate/jobs', name: 'PublishedJobs', component: view },
     { path: '/candidate/jobs/:jobId', name: 'JobDetail', component: view },
     { path: '/candidate/cases/:caseId/review', name: 'CvReview', component: view,
-      meta: { requiresDemoSession: true, demoRole: 'Candidate' } },
-    { path: '/candidate/resumes', name: 'ConnectedResumes', component: view,
-      meta: { requiresDemoSession: true, demoRole: 'Candidate' } },
-    { path: '/dashboard', name: 'DemoDashboard', component: view, meta: { requiresDemoSession: true } },
-    { path: '/admin/users', name: 'AdminUsers', component: view, meta: { requiresDemoSession: true, demoRole: 'Admin' } },
-    { path: '/403', name: 'Forbidden', component: view, meta: { requiresDemoSession: true } },
+      meta: { requiresSession: true, role: 'Candidate' } },
+    { path: '/candidate/resumes', name: 'MyResumes', component: view,
+      meta: { requiresSession: true, role: 'Candidate' } },
+    { path: '/dashboard', name: 'Dashboard', component: view, meta: { requiresSession: true } },
+    { path: '/admin/jobs', name: 'AdminJobs', component: view, meta: { requiresSession: true, role: 'Admin' } },
+    { path: '/403', name: 'Forbidden', component: view, meta: { requiresSession: true } },
     { path: '/:pathMatch(.*)*', name: 'NotFoundFallback', component: view },
   ] })
-  const auth = { isDemoSignedIn: false, role: '', hasDemoRole(role) { return this.role === role } }
-  router.beforeEach(to => authGuardDestination(to, auth, false, path => router.resolve(path)))
+  const auth = { isSignedIn: false, role: '', hasRole(role) { return this.role === role } }
+  router.beforeEach(to => authGuardDestination(to, auth, path => router.resolve(path)))
   return { router, auth, resolve: path => router.resolve(path) }
 }
 
@@ -46,14 +46,13 @@ test('login, registration and recovery links carry the same target without carry
 
 test('unknown routes fall back to the appropriate workspace; signed-in visits to auth pages use the same destination', async () => {
   const { router, auth, resolve } = navigation()
-  auth.isDemoSignedIn = true; auth.role = 'Candidate'
+  auth.isSignedIn = true; auth.role = 'Candidate'
   assert.equal(resolvedAuthReturnPath('/missing', resolve), '')
-  assert.deepEqual(afterSignIn('/missing', auth, false, resolve), { name: 'ConnectedResumes' })
-  assert.deepEqual(afterSignIn('', auth, true, resolve), { name: 'DemoDashboard' })
+  assert.deepEqual(afterSignIn('/missing', auth, resolve), { name: 'MyResumes' })
   auth.role = 'Admin'
-  assert.deepEqual(afterSignIn('', auth, false, resolve), { name: 'AdminUsers' })
-  auth.role = 'HR'
-  assert.deepEqual(afterSignIn('', auth, false, resolve), { name: 'DemoDashboard' })
+  assert.deepEqual(afterSignIn('', auth, resolve), { name: 'AdminJobs' })
+  auth.role = 'Connected'
+  assert.deepEqual(afterSignIn('', auth, resolve), { name: 'Dashboard' })
   await router.push(authPageRoute('Register', '/candidate/jobs/JOB'))
   assert.equal(router.currentRoute.value.fullPath, '/candidate/jobs/JOB')
 })
@@ -66,11 +65,11 @@ test('a protected deep link survives registration and sign-in; role checks still
   assert.equal(router.currentRoute.value.query.redirect, target)
   await router.push(authPageRoute('Register', router.currentRoute.value.query.redirect))
   await router.push(authPageRoute('Login', router.currentRoute.value.query.redirect))
-  auth.isDemoSignedIn = true; auth.role = 'Candidate'
-  await router.replace(afterSignIn(router.currentRoute.value.query.redirect, auth, false, resolve))
+  auth.isSignedIn = true; auth.role = 'Candidate'
+  await router.replace(afterSignIn(router.currentRoute.value.query.redirect, auth, resolve))
   assert.equal(router.currentRoute.value.fullPath, target)
   await router.push('/candidate/jobs')
-  auth.role = 'HR'
+  auth.role = 'Admin'
   await router.push(authPageRoute('Login', target))
   assert.equal(router.currentRoute.value.name, 'Forbidden')
 })

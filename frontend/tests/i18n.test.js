@@ -33,7 +33,7 @@ test('supported languages persist safely and invalid or inaccessible storage fal
 })
 
 test('UI catalogue entries require French and validate optional Chinese; technical and user text stays intact', () => {
-  assert.ok(Object.keys(messages).length > 1500)
+  assert.ok(Object.keys(messages).length > 1000)
   for (const [key, translations] of Object.entries(messages)) {
     assert.ok(translations && typeof translations === 'object' && !Array.isArray(translations), key)
     assert.ok(typeof translations.fr === 'string' && translations.fr.trim(), `fr: ${key}`)
@@ -64,8 +64,8 @@ test('named messages retain parameter values and support legacy validation messa
   assert.equal(translateFor('Resend in {seconds}s', 'zh', { seconds: 42 }), '42 \u79d2\u540e\u91cd\u53d1')
   assert.equal(translateFor('Resend in {seconds}s', 'fr', { seconds: 42 }), 'Renvoyer dans 42 s')
   assert.equal(translateFor('Welcome, {name}', 'fr', { name: '<Wang>{seconds}' }), 'Bienvenue, <Wang>{seconds}')
-  assert.equal(translateFor('Resolve language level before confirming.', 'zh'), '\u786e\u8ba4\u524d\u8bf7\u89e3\u51b3\u8bed\u8a00\u7b49\u7ea7\u95ee\u9898。')
-  assert.equal(translateFor('Relevant Months must be a whole number between 0 and 600.', 'fr'), 'Le champ Mois pertinents doit être un entier entre 0 et 600.')
+  assert.equal(translateFor('Skills: an inactive category must have zero weight.', 'zh'), '\u6280\u80fd\uff1a\u672a\u542f\u7528\u7684\u7c7b\u522b\u6743\u91cd\u5fc5\u987b\u4e3a\u96f6\u3002')
+  assert.equal(translateFor('Version 3 published.', 'fr'), 'Version 3 publiée.')
   assert.equal(translateFor('PENDING', 'zh'), '\u5f85\u5904\u7406')
   assert.equal(translateFor(translateFor('Please enter your password.', 'zh'), 'fr'), 'Veuillez saisir votre mot de passe.')
 })
@@ -106,7 +106,7 @@ test('language switching refreshes shown validation errors without touching inpu
 })
 
 test('template translation keys are covered and translated native options retain canonical values', async () => {
-  const preserved = new Set(['SimRecrut', 'TP / TN / FP / FN', 'Top-K', 'UTC', 'YW', 'YYYY-MM-DD'])
+  const preserved = new Set(['SimRecrut', 'UTC', 'YYYY-MM-DD'])
   async function inspect(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const url = new URL(entry.name + (entry.isDirectory() ? '/' : ''), directory)
@@ -137,11 +137,11 @@ test('workspace steps and result cards render in all three languages', async () 
       const html = await renderToString(app)
       assert.ok(html.includes(i18n.t('Choose CV')))
       assert.ok(html.includes(i18n.t('Review CV')))
-      const results = createSSRApp(components[1], { title: 'Neutral ML', status: 'Complete', decision: 'Accept', score: 0.9 })
+      const results = createSSRApp(components[1], { title: 'Matching score', status: 'Complete', decision: 'Accept', score: 90 })
       results.config.globalProperties.$t = i18n.t
       const resultHtml = await renderToString(results)
       assert.ok(resultHtml.includes(i18n.t('Accept')))
-      assert.ok(resultHtml.includes('0.9'))
+      assert.ok(resultHtml.includes('90'))
     }
   } finally { await server.close() }
 })

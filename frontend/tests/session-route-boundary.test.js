@@ -48,7 +48,7 @@ test('private routes unmount on sign-out before a dirty-page guard can cancel na
     const { useAuthStore } = await server.ssrLoadModule('/src/store/modules/auth.js')
     const pinia = createPinia(), auth = useAuthStore(pinia)
     const owner = username => ({ username, role: 'Candidate', roles: ['candidate'] })
-    auth.demoUser = owner('first-user')
+    auth.currentUser = owner('first-user')
     let mounted = 0, unmounted = 0, guardCalls = 0
     const Private = { setup() {
       mounted++
@@ -57,7 +57,7 @@ test('private routes unmount on sign-out before a dirty-page guard can cancel na
       return () => null
     } }
     const router = createRouter({ history: createMemoryHistory(), routes: [
-      { path: '/review', component: Private, meta: { requiresDemoSession: true } },
+      { path: '/review', component: Private, meta: { requiresSession: true } },
       { path: '/login', name: 'Login', component: { render: () => null } },
     ] })
     await router.push('/review')
@@ -66,7 +66,7 @@ test('private routes unmount on sign-out before a dirty-page guard can cancel na
     await Vue.nextTick()
     assert.equal(mounted, 1)
     // Switching accounts also discards all component-local private state.
-    auth.demoUser = owner('second-user'); await Vue.nextTick()
+    auth.currentUser = owner('second-user'); await Vue.nextTick()
     assert.equal(unmounted, 1)
     assert.equal(mounted, 2)
     await auth.logout()

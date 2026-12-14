@@ -1,9 +1,7 @@
-// Read identity and grants from the Java JWT session; demo privileges never authorize API writes.
+// Read identity and grants from the Java JWT session.
 import { defineStore } from "pinia";
 import { login, getInfo, logout } from "@/api/login";
 import { getToken, setToken, removeToken } from "@/utils/auth";
-import { demoMode } from "../../config/runtime.js";
-export { demoMode };
 export default defineStore("user", {
   state: () => ({
     token: getToken() || "",
@@ -24,13 +22,6 @@ export default defineStore("user", {
       catch (error) { removeToken(); this.$reset(); this.token = ''; throw error; }
     },
     async GetInfo() {
-      if (demoMode) {
-        this.name = "Demo workspace";
-        this.roles = ["admin"];
-        this.permissions = ["*:*:*"];
-        this.loaded = true;
-        return;
-      }
       const response = await getInfo();
       this.roles = (response.data?.roles || []).map(role => role.toLowerCase());
       this.permissions = response.data?.permissions || [];
@@ -40,7 +31,7 @@ export default defineStore("user", {
     },
     async LogOut() {
       try {
-        if (!demoMode && this.token) await logout();
+        if (this.token) await logout();
       } finally {
         removeToken();
         this.$reset();

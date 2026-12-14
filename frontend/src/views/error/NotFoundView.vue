@@ -3,22 +3,20 @@ import { useRouter } from 'vue-router'
 import { ElButton } from 'element-plus'
 import StatusLayout from '../../layouts/StatusLayout.vue'
 import { useAuthStore } from '../../store/modules/auth.js'
-import { registrationEnabled } from '../../config/demo.js'
-import { demoMode } from '../../config/runtime.js'
 import illustration from '../../assets/not-found-illustration.svg'
 
 const router = useRouter()
 const auth = useAuthStore()
 
 function goToStart() {
-  router.replace({ name: auth.isDemoSignedIn ? 'DemoDashboard' : 'Login' })
+  router.replace({ name: auth.isSignedIn ? 'Dashboard' : 'Login' })
 }
 
 function goBack() {
   const previousPath = router.options.history.state.back
-  const permittedNames = auth.isDemoSignedIn
-    ? ['DemoDashboard', 'Forbidden', 'PublishedJobs']
-    : ['Login', ...(registrationEnabled ? ['Register'] : [])]
+  const permittedNames = auth.isSignedIn
+    ? ['Dashboard', 'Forbidden', 'PublishedJobs']
+    : ['Login', 'Register']
 
   // Resolve only local paths and navigate by an approved route name, dropping query parameters.
   // This avoids leaving the app, returning to missing pages or entering another workspace.
@@ -44,15 +42,15 @@ function goBack() {
         <p class="description">{{ $t("Sorry, the page you are looking for does not exist or has been moved.") }}</p>
         <div class="navigation-actions">
           <ElButton type="primary" size="large" @click="goToStart">
-            {{ $t(auth.isDemoSignedIn ? 'Go to dashboard' : 'Sign in') }}
+            {{ $t(auth.isSignedIn ? 'Go to dashboard' : 'Sign in') }}
           </ElButton>
           <ElButton size="large" @click="goBack">{{ $t("Go Back") }}</ElButton>
         </div>
-        <div v-if="auth.isDemoSignedIn" class="workspace-note">
+        <div v-if="auth.isSignedIn" class="workspace-note">
           <span>{{ $t("Available workspace") }}</span>
-          <strong>{{ $t(demoMode ? "Demo dashboard" : "Dashboard") }}</strong>
+          <strong>{{ $t("Dashboard") }}</strong>
         </div>
-        <p v-else class="sign-in-note">{{ $t(demoMode ? "Sign in to access your demo workspace." : "Sign in to access your workspace.") }}</p>
+        <p v-else class="sign-in-note">{{ $t("Sign in to access your workspace.") }}</p>
       </div>
     </section>
   </StatusLayout>

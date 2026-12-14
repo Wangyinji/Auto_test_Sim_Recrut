@@ -5,15 +5,14 @@ import { t, dateLocale } from '../../i18n/index.js'
 import CvFactsEditor from "../../components/simrecrut/CvFactsEditor.vue";
 import CvProfileView from "../../components/simrecrut/CvProfileView.vue";
 import OriginalPdfStatus from '../../components/simrecrut/OriginalPdfStatus.vue'
-import { originalPdfStatus, mayRetryLibraryPdfCleanup, withOriginalPdfMetadata } from '../../utils/original-pdf-status.js'
+import { originalPdfStatus, withOriginalPdfMetadata } from '../../utils/original-pdf-status.js'
 import CandidateLayout from "../../layouts/CandidateLayout.vue";
 import { computed, onUnmounted, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox, ElButton, ElAlert, ElCheckbox, ElRadioGroup, ElRadioButton } from "element-plus";
 import { getResume, resumeAction, deleteResume } from "@/api/resumes";
-import { demoMode } from "@/store/modules/user";
 import { uiMessage } from "../../utils/ui-message.js";
-import { cvContext, cvSelectionRoute, jobsForResume, caseQuery, createCvAttachment, cvRevisionRoute } from '../../utils/cv-workflow.js'
+import { cvContext, cvSelectionRoute, jobsForResume, caseQuery, createCvAttachment } from '../../utils/cv-workflow.js'
 import { caseDetail, useLibraryResume } from '../../api/cases.js'
 import { getCaseDestination } from '../../utils/case-history.js'
 const route = useRoute(),
@@ -38,7 +37,7 @@ async function continueAfterAction(destination) {
   try { return await router.push(destination); }
   finally { leavingAfterAction = false; }
 }
-// Recruiters never see the PDF, so every CV section is extracted and reviewed here.
+// Every CV section is extracted and reviewed here.
 const professionalGroups = ["skills", "experience", "education", "languages", "projects"];
 const groups = ["personal", ...professionalGroups, "other"];
 const editors = ref({});
@@ -69,7 +68,7 @@ async function removeResume() {
     const result = await deleteResume(id, deletionKey);
     if (stopped || route.params.id !== id) return;
     ElMessage.success(t(result.data.deleted ? "CV deleted." : "Access blocked. Deletion will retry automatically."));
-    await continueAfterAction({ name: 'ConnectedResumes', query: caseQuery(context.value.caseId) });
+    await continueAfterAction({ name: 'MyResumes', query: caseQuery(context.value.caseId) });
   } catch (error) { if (error !== "cancel" && error !== "close") actionError.value = error.message || "Deletion could not finish. Reload its current status before retrying."; }
   finally { busy.value = false; }
 }
@@ -86,7 +85,7 @@ let timer,
 let profileDefaulted = false;
 let readController;
 async function refresh() {
-  if (demoMode || stopped || !route.params.id) return;
+  if (stopped || !route.params.id) return;
   pdfController?.abort(); pdfRequest++; pdfLoading.value = false; pdfError.value = false;
   clearTimeout(timer);
   loading.value = true; loadError.value = "";
@@ -148,7 +147,7 @@ async function reloadSavedCv() {
   if (!stopped && route.params.id === id) await refresh()
 }
 async function refreshPdfStatus() {
-  if (demoMode || stopped || busy.value || loading.value || pdfLoading.value || !record.value) return
+  if (stopped || busy.value || loading.value || pdfLoading.value || !record.value) return
   const id = route.params.id, request = ++pdfRequest
   pdfLoading.value = true; pdfError.value = false
   pdfController = new AbortController()
@@ -171,38 +170,32 @@ function reportPdfStatus() {
   if (status.code === 'absent') ElMessage.success(t(status.label))
   else ElMessage.warning(t(status.label))
 }
-async function publish() {
+async function confirmCv() {
   if (busy.value || loading.value || editorPending.value || !record.value) return;
-  if (!record.value.confirmed && !hasFacts.value) return;
+  if (record.value.confirmed || !confirmed.value || !hasFacts.value) return;
   const id = route.params.id;
   busy.value = true; actionError.value = "";
-  let factsLocked = Boolean(record.value.confirmed);
+  let saved = false;
   try {
     const professional = Object.fromEntries(
       groups.map((group) => [group, editors.value[group] || []]),
     );
-    if (!record.value.confirmed) await performAction(id, "confirm", {
+    await performAction(id, "confirm", {
       draft: { professional, warnings: record.value.draft?.warnings || [] },
       confirmed: true,
       expectedRevision: record.value.revision,
     });
-    factsLocked = true;
-    if (stopped || route.params.id !== id) return;
-    await refresh();
-    if (!record.value || stopped || route.params.id !== id) return;
-    await performAction(id, "upload");
+    saved = true;
     if (stopped || route.params.id !== id) return;
     await refresh();
     if (stopped || route.params.id !== id) return;
-    ElMessage.success(t('Confirmed information published.'));
-    // Publication and original-file deletion are independent outcomes.
+    ElMessage.success(t('CV information confirmed.'));
+    // Confirmation and original-file deletion are independent outcomes.
     if (record.value) reportPdfStatus();
   } catch (error) {
     if (stopped || route.params.id !== id) return;
-    if (factsLocked) await refresh();
-    actionError.value = (error.message ? error.message + " " : "") + (factsLocked
-      ? "Your confirmed facts are saved. Publication could not finish. Retry publication."
-      : "Confirmation failed. Your edits are preserved. Check the fields, or reload the latest version if it changed.");
+    actionError.value = saved ? error.message
+      : (error.message ? error.message + " " : "") + "Confirmation failed. Your edits are preserved. Check the fields, or reload the latest version if it changed.";
   } finally {
     busy.value = false;
   }
@@ -249,33 +242,18 @@ async function saveDraft() {
   } catch (error) { if (!stopped && route.params.id === id) actionError.value = (error.message || "Draft was not saved.") + " Your edits are preserved. Reload saved facts if the revision changed."; }
   finally { busy.value = false; }
 }
-async function retryCleanup() {
-  if (busy.value || loading.value || !mayRetryLibraryPdfCleanup(record.value)) return;
-  const id = route.params.id;
-  busy.value = true; actionError.value = "";
-  try {
-    await performAction(id, "cleanup");
-    if (stopped || route.params.id !== id) return;
-    await refresh();
-    if (!stopped && route.params.id === id && record.value) reportPdfStatus();
-  } catch (error) {
-    actionError.value = (error.message || "Cleanup could not finish.") + " Your published facts remain saved.";
-  } finally {
-    busy.value = false;
-  }
-}
 // Refreshing an unchanged saved draft replaces objects without changing the facts.
 watch(() => JSON.stringify(editors.value), () => { confirmed.value = false });
 watch(editorPending, value => { if (value) confirmed.value = false }, { flush: 'sync' });
 </script>
 <template>
   <CandidateLayout>
-    <el-button text :disabled="busy" @click="router.push({ name: 'ConnectedResumes', query: caseQuery(context.caseId) })">{{ $t("Back to my CVs") }}</el-button>
+    <el-button text :disabled="busy" @click="router.push({ name: 'MyResumes', query: caseQuery(context.caseId) })">{{ $t("Back to my CVs") }}</el-button>
     <el-button v-if="context.caseId" text :disabled="busy" @click="router.push(cvSelectionRoute(context.caseId))">{{ $t('Back to CV selection') }}</el-button>
     <section class="review-panel" :aria-busy="loading || busy">
       <h1>{{ record?.display_name || record?.filename || $t('Review your CV') }}</h1>
       <p v-if="record?.display_name && record.display_name !== record.filename" class="expiry">{{ $t("File:") }} {{ record.filename }}</p>
-      <p>{{ $t(record?.confirmed ? 'This CV version is confirmed. Create a revised copy to make changes.' : 'Check all CV sections, including personal information and additions, before confirming. Confirmed information is locked.') }}</p>
+      <p>{{ $t(record?.confirmed ? 'This CV is confirmed and locked. Upload it again to make changes.' : 'Check all CV sections, including personal information and additions, before confirming. Confirmed information is locked.') }}</p>
       <p v-if="record?.expires_at" class="expiry">{{ $t("Expires:") }} {{ $t(new Date(record.expires_at).toLocaleString(dateLocale)) }}</p>
       <p v-if="loading" role="status">{{ $t("Loading CV...") }}</p>
       <el-alert v-if="loadError" :title="$t(loadError)" type="error" show-icon :closable="false" />
@@ -309,9 +287,6 @@ watch(editorPending, value => { if (value) confirmed.value = false }, { flush: '
         <p v-if="dirty" class="draft-state" role="status">{{ $t('You have unsaved CV changes.') }}</p>
         <el-alert v-if="actionError" :title="$t(actionError)" type="error" show-icon :closable="false" />
         <div class="review-actions">
-          <el-button v-if="record.confirmed" v-hasPermi="['simrecrut:resume:edit']" :disabled="busy || loading" @click="router.push(cvRevisionRoute(route.params.id, context.caseId))">{{ $t('Edit a revised copy') }}</el-button>
-          <el-button v-if="mayRetryLibraryPdfCleanup(record)"
-            v-hasPermi="['simrecrut:resume:confirm']" :disabled="busy || loading" @click="retryCleanup"> {{ $t("Retry temporary-file cleanup") }}</el-button>
           <el-button v-if="!record.confirmed && record.originalAvailable && ['UPLOADED', 'FAILED'].includes(record.status)"
             v-hasPermi="['simrecrut:resume:edit']" :disabled="busy || loading" @click="retryExtraction"> {{ $t("Retry extraction") }}</el-button>
           <el-button v-if="!record.confirmed" v-hasPermi="['simrecrut:resume:edit']"
@@ -319,19 +294,16 @@ watch(editorPending, value => { if (value) confirmed.value = false }, { flush: '
           <el-button v-hasPermi="['simrecrut:resume:delete']" type="danger" plain
             :disabled="busy || loading" @click="removeResume">{{ $t("Delete CV") }}</el-button>
         </div>
-        <div class="confirmation">
-          <p v-if="!record.confirmed && !hasFacts && record.status !== 'EXTRACTING'">{{ $t('The current service requires at least one recognised fact before confirmation. You can save your additions as a draft.') }}</p>
-          <el-checkbox v-if="!record.confirmed" v-model="confirmed"
+        <div v-if="!record.confirmed" class="confirmation">
+          <p v-if="!hasFacts && record.status !== 'EXTRACTING'">{{ $t('The current service requires at least one recognised fact before confirmation. You can save your additions as a draft.') }}</p>
+          <el-checkbox v-model="confirmed"
             :disabled="busy || loading || editorPending || !hasFacts || record.status === 'EXTRACTING'"> {{ $t('I have reviewed all the CV information shown above.') }}</el-checkbox>
-          <p v-if="!record.confirmed && pdfStatus.code !== 'absent'" class="expiry">{{ $t('Confirmation requests cleanup of the original PDF. Check the PDF status above for completion.') }}</p>
-          <el-button v-if="context.caseId && !record.confirmed" v-hasPermi="['simrecrut:resume:confirm']" type="primary" :loading="busy"
+          <p v-if="pdfStatus.code !== 'absent'" class="expiry">{{ $t('Confirmation requests cleanup of the original PDF. Check the PDF status above for completion.') }}</p>
+          <el-button v-if="context.caseId" v-hasPermi="['simrecrut:resume:confirm']" type="primary" :loading="busy"
             :disabled="busy || loading || editorPending || !confirmed || !hasFacts || record.status === 'EXTRACTING'" @click="useForCase">{{ $t('Confirm and use for this simulation') }}</el-button>
-          <el-button v-else v-hasPermi="['simrecrut:resume:confirm']" :type="context.caseId ? 'default' : 'primary'" :loading="busy"
-            :disabled="busy || loading || editorPending || (!record.confirmed && (!confirmed || !hasFacts)) || record.status === 'EXTRACTING' || record.cloud_revision === record.revision"
-            @click="publish">{{ $t(record.confirmed
-              ? (record.cloud_revision === record.revision ? 'Published' : 'Publish confirmed information')
-              : 'Confirm and publish') }}</el-button>
-          <p v-if="!context.caseId || record.confirmed" class="publication-note">{{ $t('Publication includes all CV sections except Personal information.') }}</p>
+          <el-button v-hasPermi="['simrecrut:resume:confirm']" :type="context.caseId ? 'default' : 'primary'" :loading="busy"
+            :disabled="busy || loading || editorPending || !confirmed || !hasFacts || record.status === 'EXTRACTING'"
+            @click="confirmCv">{{ $t('Confirm CV') }}</el-button>
         </div>
       </template>
     </section>
@@ -352,7 +324,6 @@ p { color: var(--sr-text-muted); font-size: 14px; line-height: 1.7; }
 .review-actions, .confirmation { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 24px; }
 .review-actions .el-button, .confirmation .el-button { margin: 0; white-space:normal; height:auto; min-height:34px; max-width:100%; line-height:1.5; }
 .draft-state { color:var(--sr-primary); }
-.publication-note { flex-basis:100%; margin:0; font-size:12px; }
 .confirmation { padding-top: 20px; border-top: 1px solid var(--sr-border); justify-content: space-between; }
 :deep(.el-checkbox) { white-space: normal; height: auto; }
 :deep(.el-checkbox__label) { line-height: 1.7; }

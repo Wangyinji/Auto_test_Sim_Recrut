@@ -1,5 +1,4 @@
 <script setup>
-import { demoMode } from '../../config/runtime.js'
 import { onBeforeUnmount, ref } from 'vue'
 import { ElButton } from 'element-plus'
 import { formatCvSize, validateCvFile } from '../../utils/cv-validation.js'
@@ -23,7 +22,7 @@ async function chooseFiles(files) {
   checking.value = true
   try {
     const metadata = await validateCvFile(files[0])
-    if (current === selection) emit('select', demoMode ? metadata : { ...metadata, file: files[0] })
+    if (current === selection) emit('select', { ...metadata, file: files[0] })
   } catch (failure) {
     if (current === selection) error.value = failure.message
   } finally {
@@ -50,7 +49,7 @@ onBeforeUnmount(() => { selection += 1 })
     <div v-if="selected" class="selected-file" role="status">
       <strong>{{ selected.name }}</strong>
       <span>{{ formatCvSize(selected.size) }} · {{ selected.pageCount }} {{ $t(selected.pageCount === 1 ? 'page' : 'pages') }}</span>
-      <span>{{ $t(demoMode ? 'PDF checks passed. Ready for the frontend demo.' : 'PDF checks passed. Ready to upload.') }}</span>
+      <span>{{ $t('PDF checks passed. Ready to upload.') }}</span>
       <ElButton text :disabled="disabled || checking" @click="emit('select', null)">{{ $t("Remove File") }}</ElButton>
     </div>
   </div>

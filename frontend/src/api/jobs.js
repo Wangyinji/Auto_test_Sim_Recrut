@@ -1,11 +1,12 @@
-// Page contracts for published jobs and the HR version workflow.
+// Page contracts for published jobs and the administrator's version workflow.
 import { pageItems, pageRequest, resourceId as id } from './page-request.js'
-import { criteria, validateWeights, weightUnits } from '../mock/hr-job-wizard.js'
+import { criteria, validateWeights, weightUnits } from '../utils/job-form.js'
 // The optional work location is shown on job cards and details as `location`.
 const withLocation = row => ({ ...row, location: row.workLocation || '' })
 export const publishedJobs = async () => (await pageItems('/api/v1/candidate/jobs')).map(withLocation)
 export const jobDetail = async job => withLocation(await pageRequest(`/api/v1/candidate/jobs/${id(job)}`))
-const hrJob = job => `/api/v1/hr/jobs/${id(job)}`
+const managed = '/api/v1/admin/jobs'
+const managedJob = job => `${managed}/${id(job)}`
 const status = row => row.status === 'DRAFT' ? 'Draft' : 'Published'
 const workLocation = value => String(value.location ?? value.workLocation ?? '').trim()
 const description = form => ({ title: form.title.trim(), description: form.description.trim(),
@@ -44,19 +45,19 @@ function requirementsFor(form, descriptionChanged) {
   })
 }
 
-export const managedJobs = async () => (await pageItems('/api/v1/hr/jobs')).map(row => ({
-  ...row, status: status(row), department: '', createdAt: row.createdAt.slice(0, 10),
+export const managedJobs = async () => (await pageItems(managed)).map(row => ({
+  ...row, status: status(row), createdAt: row.createdAt.slice(0, 10),
   draftVersion: row.status === 'DRAFT' ? row.version : null,
   publishedVersion: row.status === 'PUBLISHED' ? row.version : null,
 }))
 export async function jobDraft(job) {
-  const row = await pageRequest(hrJob(job))
-  return { revision: row.revision, form: draftForm(row), extraction: row.extraction }
+  const row = await pageRequest(managedJob(job))
+  return { revision: row.revision, form: draftForm(row) }
 }
-export const createJob = (form, key) => pageRequest('/api/v1/hr/jobs', 'post', description(form), false, key)
+export const createJob = (form, key) => pageRequest(managed, 'post', description(form), false, key)
 
 export async function saveJob(job, form, revision, onSaved) {
-  const url = hrJob(job)
+  const url = managedJob(job)
   let row = await pageRequest(url)
   if (row.revision !== revision) throw new Error('The draft changed on the server. Reload it before saving again.')
   const basic = description(form)
@@ -83,36 +84,20 @@ export async function saveJob(job, form, revision, onSaved) {
   return { revision: row.revision, form: draftForm(row) }
 }
 
-export async function extractJob(job, key, revision, isCurrent = () => true) {
-  const url = hrJob(job)
-  let state = await pageRequest(`${url}/extraction-status`)
-  if (state.status !== 'RUNNING' && !(state.status === 'COMPLETE' && state.revision !== revision)) {
-    state = await pageRequest(`${url}/extract-requirements`, 'post', {}, false, key)
-  }
-  const deadline = Date.now() + 310000
-  while (state.status === 'RUNNING' && isCurrent() && Date.now() < deadline) {
-    await new Promise(resolve => setTimeout(resolve, 1500))
-    if (!isCurrent()) return
-    state = await pageRequest(`${url}/extraction-status`)
-  }
-  if (!isCurrent()) return
-  if (state.status !== 'COMPLETE') throw new Error(state.message || 'Extraction is still processing. Check its status again.')
-  return jobDraft(job)
-}
-export const validateJob = job => pageRequest(`/api/v1/hr/jobs/${id(job)}/validate`, 'post', {})
-export const publishJob = (job, revision, key) => pageRequest(`${hrJob(job)}/publish`, 'post', { revision }, false, key)
+export const validateJob = job => pageRequest(`${managedJob(job)}/validate`, 'post', {})
+export const publishJob = (job, revision, key) => pageRequest(`${managedJob(job)}/publish`, 'post', { revision }, false, key)
 export async function jobVersions(job) {
-  const rows = await pageRequest(`${hrJob(job)}/versions`)
+  const rows = await pageRequest(`${managedJob(job)}/versions`)
   const draft = rows.find(row => row.status === 'DRAFT')
   const published = rows.filter(row => row.status === 'PUBLISHED').sort((a, b) => b.version - a.version)[0]
   return { jobId: job, title: (draft || published)?.title, draftVersion: draft?.version, publishedVersion: published?.version,
     versions: rows.map(row => ({ ...row, versionId: row.jobVersionId, status: status(row), current: row === published })) }
 }
 export async function jobVersion(job, version) {
-  const row = await pageRequest(`${hrJob(job)}/versions/${id(version)}`)
+  const row = await pageRequest(`${managedJob(job)}/versions/${id(version)}`)
   return { ...row, ...draftForm(row), versionId: row.jobVersionId, status: status(row) }
 }
-export const cloneJob = (job, version, key) => pageRequest(`${hrJob(job)}/drafts`, 'post', { sourceJobVersionId: version }, false, key)
+export const cloneJob = (job, version, key) => pageRequest(`${managedJob(job)}/drafts`, 'post', { sourceJobVersionId: version }, false, key)
 
 export function publicRequirementLabel({ criterionType, requirementCode, mandatory, payload }) {
   const details = Object.values(payload).map(value => Array.isArray(value)

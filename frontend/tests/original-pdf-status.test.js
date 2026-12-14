@@ -5,14 +5,14 @@ import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createPinia, setActivePinia } from 'pinia'
 import { createServer } from 'vite'
-import { originalPdfStatus, mayRetryLibraryPdfCleanup, withOriginalPdfMetadata } from '../src/utils/original-pdf-status.js'
+import { originalPdfStatus, withOriginalPdfMetadata } from '../src/utils/original-pdf-status.js'
 
 test('only an explicit library absence flag confirms no original is stored, including unconfirmed copies', () => {
   for (const confirmed of [0, 1, false, true]) {
     assert.equal(originalPdfStatus({ confirmed, originalAvailable: false }).code, 'absent')
   }
   for (const originalAvailable of [undefined, null, '', 0, 'false', 'true']) {
-    const row = { confirmed: 1, status: 'CONFIRMED', revision: 2, cloud_revision: 2, originalAvailable }
+    const row = { confirmed: 1, status: 'CONFIRMED', revision: 2, originalAvailable }
     assert.equal(originalPdfStatus(row).code, 'unknown')
   }
   assert.equal(originalPdfStatus(null).code, 'unknown')
@@ -36,16 +36,6 @@ test('case cleanup depends on an explicit cleanup status, never on confirmation 
   assert.equal(originalPdfStatus({ ...row, cleanupStatus: 'FAILED' }, 'case').code, 'failed')
   assert.equal(originalPdfStatus({ ...row, cleanupStatus: 'COMPLETE' }, 'case').code, 'absent')
   assert.equal(originalPdfStatus({ cleanupStatus: 'NONE', confirmedAt: null }, 'case').code, 'planned')
-  assert.equal(originalPdfStatus(row, 'demo').code, 'demo')
-})
-
-test('manual library cleanup is offered only for a confirmed temporary original with its current revision published', () => {
-  const row = { originalAvailable: true, temporary_original: 1, confirmed: 1, revision: 3, cloud_revision: 3 }
-  assert.equal(mayRetryLibraryPdfCleanup(row), true)
-  for (const change of [{ confirmed: 0 }, { originalAvailable: false }, { originalAvailable: undefined },
-    { temporary_original: 0 }, { temporary_original: undefined }, { cloud_revision: 2 }, { revision: 0, cloud_revision: 0 },
-    { revision: '3', cloud_revision: '3' }]) assert.equal(mayRetryLibraryPdfCleanup({ ...row, ...change }), false)
-  assert.equal(mayRetryLibraryPdfCleanup(null), false)
 })
 
 test('metadata refresh preserves unsaved facts and review state and does not retain absent fields as cached proof', () => {
@@ -72,7 +62,7 @@ test('the shared component renders consistent pending and unknown states in Engl
     for (const locale of ['en', 'zh', 'fr']) {
       i18n.setLanguage(locale)
       for (const props of [{ record: { originalAvailable: true, confirmed: 1, temporary_original: 1 } },
-        { record: {}, source: 'case' }, { source: 'demo' }]) {
+        { record: {}, source: 'case' }]) {
         const app = createSSRApp(component, props)
         app.config.globalProperties.$t = i18n.t
         const html = await renderToString(app)
@@ -96,7 +86,7 @@ test('a newly missing case cleanup status replaces cached COMPLETE with unknown'
     request.defaults.adapter = async config => ({ config, status: 200, data: { code: 0, data: {
       caseId: 'CASE', processingStatus: 'CONFIRMED', confirmedAt: '2026-11-25T15:00:00Z',
     } } })
-    const row = await cases.loadConnectedCase('CASE')
+    const row = await cases.loadCase('CASE')
     assert.equal(row.jobTitle, 'Retained title')
     assert.equal(row.cleanupStatus, null)
     assert.equal(originalPdfStatus(row, 'case').code, 'unknown')

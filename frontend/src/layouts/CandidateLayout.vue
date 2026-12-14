@@ -2,7 +2,6 @@
 import { useRoute, useRouter } from 'vue-router'
 import { ElButton } from 'element-plus'
 import BrandMark from '../components/simrecrut/BrandMark.vue'
-import { demoMode } from '../config/runtime.js'
 import { useAuthStore } from '../store/modules/auth.js'
 import { authPageRoute } from '../utils/auth-navigation.js'
 
@@ -25,16 +24,16 @@ async function signOut() {
           <RouterLink class="jobs-link" :to="{ name: 'PublishedJobs' }"
             :class="{ 'current-link': ['PublishedJobs', 'JobDetail'].includes(route.name) }"
             :aria-current="['PublishedJobs', 'JobDetail'].includes(route.name) ? 'page' : undefined">{{ $t("Jobs") }}</RouterLink>
-          <RouterLink v-if="auth.isDemoSignedIn" class="jobs-link" :to="{ name: 'MySimulations' }"
+          <RouterLink v-if="auth.isSignedIn" class="jobs-link" :to="{ name: 'MySimulations' }"
             :class="{ 'current-link': ['MySimulations', 'CvUpload', 'CvReview', 'SimulationProgress', 'SimulationResults'].includes(route.name) }"
             :aria-current="['MySimulations', 'CvUpload', 'CvReview', 'SimulationProgress', 'SimulationResults'].includes(route.name) ? 'page' : undefined">{{ $t("My simulations") }}</RouterLink>
-          <RouterLink v-if="!demoMode && auth.isDemoSignedIn" class="jobs-link" :to="{ name: 'ConnectedResumes' }"
-            :class="{ 'current-link': route.meta.connected }"
-            :aria-current="route.meta.connected ? 'page' : undefined">{{ $t("My CVs") }}</RouterLink>
+          <RouterLink v-if="auth.isSignedIn" class="jobs-link" :to="{ name: 'MyResumes' }"
+            :class="{ 'current-link': ['MyResumes', 'ResumeReview'].includes(route.name) }"
+            :aria-current="['MyResumes', 'ResumeReview'].includes(route.name) ? 'page' : undefined">{{ $t("My CVs") }}</RouterLink>
         </nav>
-        <div v-if="auth.isDemoSignedIn" class="session-controls">
-          <span class="user-name">{{ auth.demoUser?.displayName }}</span>
-          <ElButton @click="router.push({ name: 'DemoDashboard' })">{{ $t("Dashboard") }}</ElButton>
+        <div v-if="auth.isSignedIn" class="session-controls">
+          <span class="user-name">{{ auth.currentUser?.displayName }}</span>
+          <ElButton @click="router.push({ name: 'Dashboard' })">{{ $t("Dashboard") }}</ElButton>
           <ElButton @click="signOut">{{ $t("Sign out") }}</ElButton>
         </div>
         <div v-else class="session-controls">
@@ -45,7 +44,7 @@ async function signOut() {
       </div>
     </header>
     <main><slot /></main>
-    <footer>{{ $t("SimRecrut") }} <span>·</span> {{ $t("Candidate workspace") }} <span>·</span> {{ $t(demoMode ? 'Frontend demonstration' : 'Connected workspace') }}</footer>
+    <footer>{{ $t("SimRecrut") }} <span>·</span> {{ $t("Candidate workspace") }}</footer>
   </div>
 </template>
 

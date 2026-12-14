@@ -3,7 +3,6 @@ import { useRouter } from 'vue-router'
 import { ElButton } from 'element-plus'
 import BrandMark from '../components/simrecrut/BrandMark.vue'
 import { useAuthStore } from '../store/modules/auth.js'
-import { demoMode } from '../config/runtime.js'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -19,8 +18,8 @@ async function signOut() {
     <header class="status-header">
       <div class="header-content">
         <BrandMark />
-        <div v-if="auth.isDemoSignedIn" class="session-controls">
-          <span class="user-name">{{ auth.demoUser?.displayName }}</span>
+        <div v-if="auth.isSignedIn" class="session-controls">
+          <span class="user-name">{{ auth.currentUser?.displayName }}</span>
           <ElButton @click="signOut">{{ $t("Sign out") }}</ElButton>
         </div>
         <ElButton v-else @click="router.replace({ name: 'Login' })">{{ $t("Sign in") }}</ElButton>
@@ -29,7 +28,7 @@ async function signOut() {
     <main class="status-main">
       <slot />
     </main>
-    <footer>{{ $t("SimRecrut") }} <span>·</span> {{ $t(demoMode ? "Frontend demonstration" : "Recruitment and fairness research") }}</footer>
+    <footer>{{ $t("SimRecrut") }} <span>·</span> {{ $t("Recruitment simulator") }}</footer>
   </div>
 </template>
 
