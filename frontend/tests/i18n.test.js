@@ -32,10 +32,15 @@ test('supported languages persist safely and invalid or inaccessible storage fal
   }
 })
 
-test('all UI catalogue entries have both translations; technical and user text stays intact', () => {
+test('UI catalogue entries require French and validate optional Chinese; technical and user text stays intact', () => {
   assert.ok(Object.keys(messages).length > 1500)
   for (const [key, translations] of Object.entries(messages)) {
-    for (const locale of ['zh', 'fr']) assert.ok(translations[locale]?.trim(), `${locale}: ${key}`)
+    assert.ok(translations && typeof translations === 'object' && !Array.isArray(translations), key)
+    assert.ok(typeof translations.fr === 'string' && translations.fr.trim(), `fr: ${key}`)
+    for (const [locale, text] of Object.entries(translations)) {
+      assert.ok(['zh', 'fr'].includes(locale), `${locale}: ${key}`)
+      assert.ok(typeof text === 'string' && text.trim(), `${locale}: ${key}`)
+    }
     assert.equal(translateFor(key, 'en'), key)
   }
   for (const locale of locales) {
@@ -43,6 +48,16 @@ test('all UI catalogue entries have both translations; technical and user text s
     assert.equal(translateFor(0, locale), 0)
     assert.equal(translateFor(null, locale), null)
   }
+})
+
+test('messages without Chinese translations fall back to English and interpolate parameters', () => {
+  const untranslated = Object.entries(messages).filter(([, translations]) => !Object.hasOwn(translations, 'zh'))
+  for (const [key] of untranslated) {
+    const params = Object.fromEntries([...key.matchAll(/\{(\w+)\}/g)].map(([, name]) => [name, 3]))
+    assert.equal(translateFor(key, 'zh', params), translateFor(key, 'en', params), key)
+  }
+  assert.equal(translateFor('{count} skills', 'zh', { count: 3 }), '3 skills')
+  assert.equal(translateFor(messages['Candidate profile'].fr, 'zh'), 'Candidate profile')
 })
 
 test('named messages retain parameter values and support legacy validation messages', () => {

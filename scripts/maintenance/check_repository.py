@@ -44,8 +44,9 @@ def language_errors(label: str, text: str) -> list[str]:
         for source, translations in entries.items():
             if HAN.search(source):
                 errors.append(f"{label}: translation source keys must be English")
-            if not isinstance(translations, dict) or set(translations) != {"zh", "fr"}:
-                errors.append(f"{label}: each entry requires zh and fr translations")
+            if (not isinstance(translations, dict) or "fr" not in translations
+                    or not set(translations).issubset({"zh", "fr"})):
+                errors.append(f"{label}: each entry requires fr; zh is optional; other locales are unsupported")
                 continue
             for locale, value in translations.items():
                 if not isinstance(value, str) or not value.strip():

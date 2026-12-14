@@ -73,14 +73,15 @@ const formatDate = (time) => new Intl.DateTimeFormat(dateLocale.value, {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Paris',
 }).format(new Date(time))
 
-async function loadResults(refreshHuman = false) {
-  if (!ready.value || busy.value) return
+async function loadResults(refreshHuman = false, background = false) {
+  if (!pageActive || !ready.value || busy.value || loading.value) return
   const request = ++sequence
   const caseId = route.params.caseId
   error.value = ''
   feedback.value = ''
   if (refreshHuman) busy.value = 'refresh'
-  else { loading.value = true; results.value = null }
+  else if (background) busy.value = 'poll'
+  else if (!background) { loading.value = true; results.value = null }
   try {
     const data = await cases.loadResults(caseId, resultsScenario, refreshHuman)
     if (pageActive && request === sequence && route.params.caseId === caseId) {
@@ -109,8 +110,8 @@ async function deleteSimulation() {
   } finally { if (pageActive && route.params.caseId === caseId) busy.value = '' }
 }
 
-watch(() => [route.params.caseId, entry.value?.processingStatus], ([caseId], previous) => {
-  if (previous && previous[0] !== caseId) busy.value = ''
+watch([() => route.params.caseId, () => entry.value?.processingStatus], ([caseId], previous) => {
+  if (previous && (previous[0] !== caseId || ['poll', 'refresh'].includes(busy.value))) busy.value = ''
   sequence += 1
   results.value = null
   error.value = ''
@@ -144,7 +145,16 @@ async function refreshConnectedCase() {
 }
 watch(() => route.params.caseId, refreshConnectedCase)
 refreshConnectedCase()
-onBeforeUnmount(() => { connectedActive = false; connectedRequest++ })
+const connectedTimer = setInterval(async () => {
+  if (demoMode || !ready.value || busy.value || loading.value || statusLoading.value
+    || entry.value?.processingStatus !== 'AUTOMATED_RUNNING') return
+  await refreshConnectedCase()
+  if (connectedActive && entry.value?.processingStatus === 'AUTOMATED_RUNNING') await loadResults(false, true)
+}, 2000)
+onBeforeUnmount(() => { connectedActive = false; connectedRequest++; clearInterval(connectedTimer) })
+
+const automatedStatus = method => method ? 'Complete'
+  : entry.value?.processingStatus === 'AUTOMATED_RUNNING' ? 'Pending' : 'Unavailable'
 </script>
 
 <template>
@@ -199,11 +209,11 @@ onBeforeUnmount(() => { connectedActive = false; connectedRequest++ })
             <ElTabs v-model="activeTab" class="result-tabs" :aria-label="$t(&quot;Result views&quot;)">
               <ElTabPane :label="$t(&quot;Summary&quot;)" name="summary">
                 <h2 class="section-title">{{ $t("Automated Results") }}</h2><div class="automated-grid">
-                  <ResultCard :title="$t(&quot;Objective Fit Score&quot;)" :status="results.objective ? 'Complete' : 'Unavailable'" :score="results.objective?.displayScore" scale="0–100" :decision="results.objective?.decision" note="Fit under the published matching rule." />
+                  <ResultCard :title="$t(&quot;Objective Fit Score&quot;)" :status="automatedStatus(results.objective)" :score="results.objective?.displayScore" scale="0–100" :decision="results.objective?.decision" note="Fit under the published matching rule." />
                   <ElAlert v-if="objectiveOnly" :title="$t(&quot;This assessment used the objective rule only. AI scoring was skipped.&quot;)" type="info" :closable="false" />
                   <template v-else>
-                    <ResultCard :title="$t(&quot;Neutral ML Acceptance Score&quot;)" :status="results.neutral ? 'Complete' : 'Unavailable'" :score="results.neutral?.acceptanceScore" scale="0–1" :decision="results.neutral?.decision" note="Model acceptance score on a 0–1 scale." />
-                    <ResultCard :title="$t(&quot;Biased ML Acceptance Score&quot;)" :status="results.biased ? 'Complete' : 'Unavailable'" :score="results.biased?.acceptanceScore" scale="0–1" :decision="results.biased?.decision" note="Acceptance score under the experimental condition." />
+                    <ResultCard :title="$t(&quot;Neutral ML Acceptance Score&quot;)" :status="automatedStatus(results.neutral)" :score="results.neutral?.acceptanceScore" scale="0–1" :decision="results.neutral?.decision" note="Model acceptance score on a 0–1 scale." />
+                    <ResultCard :title="$t(&quot;Biased ML Acceptance Score&quot;)" :status="automatedStatus(results.biased)" :score="results.biased?.acceptanceScore" scale="0–1" :decision="results.biased?.decision" note="Acceptance score under the experimental condition." />
                   </template>
                 </div>
                 <div class="section-heading"><h2>{{ $t("Human Results") }}</h2><ElButton :loading="busy === 'refresh'" :disabled="Boolean(busy)" @click="loadResults(true)">{{ $t("Refresh Human Results") }}</ElButton></div>

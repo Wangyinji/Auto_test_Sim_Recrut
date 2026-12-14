@@ -264,7 +264,8 @@ async function retryCleanup() {
     busy.value = false;
   }
 }
-watch(editors, () => { confirmed.value = false }, { deep: true });
+// Refreshing an unchanged saved draft replaces objects without changing the facts.
+watch(() => JSON.stringify(editors.value), () => { confirmed.value = false });
 watch(editorPending, value => { if (value) confirmed.value = false }, { flush: 'sync' });
 </script>
 <template>

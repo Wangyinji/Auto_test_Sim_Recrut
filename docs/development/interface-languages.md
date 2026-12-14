@@ -6,8 +6,11 @@ updates existing views without remounting the router or clearing draft inputs.
 Storage failures do not prevent switching for the current session.
 
 Use `$t('Interface text')` in templates and `t('Interface text')` in scripts.
-Add both `zh` and `fr` translations to `messages.json`, using the original English
-text as the key. Use named parameters for sentences, for example
+Use the original English text as the key in `messages.json` and provide a French
+(`fr`) translation. Chinese (`zh`) translations are optional; missing Chinese
+entries fall back to the English source text, including named parameters. Existing
+Chinese translations remain available when users select that language. Every
+provided translation must contain nonempty text. Use named parameters, for example
 `$t('Welcome, {name}', { name: user.displayName })`.
 
 Translate UI labels, choices, statuses and feedback. Keep model values, IDs,

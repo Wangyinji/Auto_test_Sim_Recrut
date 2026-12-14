@@ -15,7 +15,7 @@ defineProps({
   <article class="result-card" :aria-label="$t(title)">
     <div class="card-heading"><h3>{{ $t(title) }}</h3><ElTag type="info">{{ $t(status) }}</ElTag></div>
     <p v-if="decision" class="decision" :class="decision.toLowerCase()">{{ $t(decision) }}</p>
-    <p v-else class="pending">{{ $t(status === 'Not assigned' ? 'No review assigned' : status === 'Unavailable' ? 'Awaiting result' : 'Awaiting review') }}</p>
+    <p v-else class="pending">{{ $t(status === 'Not assigned' ? 'No review assigned' : status === 'Unavailable' || scale ? 'Awaiting result' : 'Awaiting review') }}</p>
     <div v-if="score !== null" class="score"><strong>{{ score }}</strong><span>{{ $t("Scale") }} {{ scale }}</span></div>
     <p class="note">{{ $t(note) }}</p>
     <slot />

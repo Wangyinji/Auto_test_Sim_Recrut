@@ -74,6 +74,24 @@ class ResearchFilesTest(unittest.TestCase):
 
 
 class TranslationPolicyTest(unittest.TestCase):
+    def test_chinese_translations_are_optional_but_present_values_are_validated(self):
+        for translations in [
+            {"fr": "Bonjour"},
+            {"fr": "Bonjour", "zh": "\u4f60\u597d"},
+        ]:
+            self.assertEqual([], checker.language_errors(
+                checker.FRONTEND_MESSAGES, json.dumps({"Hello": translations})
+            ))
+        for translations in [
+            {}, {"zh": "Hi"}, {"fr": ""}, {"fr": None},
+            {"fr": "Bonjour", "zh": ""}, {"fr": "Bonjour", "zh": None},
+            {"fr": "Bonjour", "de": "Hallo"}, [], "Bonjour",
+        ]:
+            with self.subTest(translations=translations):
+                self.assertTrue(checker.language_errors(
+                    checker.FRONTEND_MESSAGES, json.dumps({"Hello": translations})
+                ))
+
     def test_chinese_reports_are_limited_to_explicit_paths(self):
         for path in ["docs/demo-guide-zh.md", "docs/testing/final-project-test-notes-zh.md"]:
             self.assertEqual([], checker.language_errors(path, "\u4f60\u597d"))

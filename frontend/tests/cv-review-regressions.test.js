@@ -141,6 +141,28 @@ test('CV review regressions: unfinished edits and asynchronous draft restoration
       } finally { close() }
     })
 
+    await t.test('saving unchanged library facts preserves acknowledgement; changed facts require review again', async () => {
+      librarySource = JSON.parse(JSON.stringify({ ...source, confirmed: 0, status: 'REVIEW_REQUIRED' }))
+      const { state, close } = await page('/src/views/candidate/ResumeReview.vue', `/candidate/resumes/${sourceId}`)
+      const originalSuccess = ElMessage.success
+      ElMessage.success = () => {}
+      try {
+        state.confirmed = true
+        await state.saveDraft(); await nextTick()
+        assert.equal(state.confirmed, true, 'saving identical facts must not clear the review acknowledgement')
+        assert.equal(state.record.confirmed, 0, 'saving a draft must not publish the CV')
+        state.editors.skills.push({ skillCode: 'PYTHON' })
+        await nextTick()
+        assert.equal(state.confirmed, false, 'editing facts must require a fresh acknowledgement')
+        state.confirmed = true
+        await state.saveDraft(); await nextTick()
+        assert.equal(state.confirmed, true)
+        librarySource.draft.professional.skills.push({ skillCode: 'SQL' })
+        await state.reloadSavedCv(); await nextTick()
+        assert.equal(state.confirmed, false, 'changed facts loaded from the server must require review')
+      } finally { close(); ElMessage.success = originalSuccess; librarySource = source }
+    })
+
     await t.test('library edits guard navigation, resource changes and refresh; saving releases the guard', async () => {
       librarySource = { ...source, confirmed: 0, status: 'REVIEW_REQUIRED' }
       const { state, router, close } = await page('/src/views/candidate/ResumeReview.vue', `/candidate/resumes/${sourceId}`)

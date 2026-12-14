@@ -55,6 +55,7 @@ export function translateFor(value, locale = 'en', params = {}) {
     : (messages[source] ?? caseInsensitiveMessages.get(source.toLowerCase()))?.[locale]
   if (translation === undefined && locale !== 'en') {
     for (const pattern of messagePatterns) {
+      if (pattern.translations[locale] === undefined) continue
       const match = normalized.match(pattern.regex)
       if (!match) continue
       translation = pattern.translations[locale]
@@ -68,7 +69,7 @@ export function translateFor(value, locale = 'en', params = {}) {
       break
     }
   }
-  translation ??= value
+  translation ??= messages[source] ? source : value
   return translation.replace(/\{(\w+)\}/g, (match, key) => Object.hasOwn(params, key) ? String(params[key]) : match)
 }
 export function t(value, params) { return translateFor(value, language.value, params) }
