@@ -43,7 +43,7 @@ class ApiLanguageTest {
         var properties = new RegistrationProperties(Duration.ofMinutes(10), Duration.ofSeconds(60),
                 5, 5, 30, 500, 60, "test-only-not-used-by-mail");
         var registration = new RegistrationMailSender(sender, properties, "mail@example.test", "", true);
-        var recovery = new PasswordResetMail(sender, "mail@example.test", "test-only", "", true);
+        var recovery = new PasswordResetMail(sender, "mail@example.test", "", true);
         mvc = MockMvcBuilders.standaloneSetup(new Probe(registration, recovery))
                 .setControllerAdvice(new ApiLanguageResponseAdvice())
                 .setLocaleResolver(new ApiLanguageConfiguration().localeResolver())
@@ -65,7 +65,7 @@ class ApiLanguageTest {
 
     @Test void cataloguesHaveIdenticalKeysAndPreserveTemplateParameters() throws Exception {
         Properties english = properties("messages.properties");
-        assertTrue(english.size() > 200);
+        assertTrue(english.size() > 150);
         for (String suffix : List.of("zh", "fr")) {
             Properties translated = properties("messages_" + suffix + ".properties");
             assertEquals(english.stringPropertyNames(), translated.stringPropertyNames());
@@ -194,7 +194,7 @@ class ApiLanguageTest {
             Locale locale = ApiMessages.resolveLocale(language);
             String missing = "SKILLS: confirm the facts or explicitly confirm their absence.";
             String unsupported = "Resolve unsupported degreeOrder values.";
-            String extractionWarning = "The PDF gives conflicting language levels. Review and enter the correct level.";
+            String extractionWarning = "Local OCR was used on a page. Verify the extracted evidence.";
             mvc.perform(get("/api/language/draft").header("Accept-Language", language))
                     .andExpect(jsonPath("$.data.unresolvedRequiredFields[0]").value(ApiMessages.translate(missing, locale)))
                     .andExpect(jsonPath("$.data.unresolvedRequiredFields[1]").value(ApiMessages.translate(unsupported, locale)))
@@ -210,8 +210,7 @@ class ApiLanguageTest {
                     .andExpect(jsonPath("$.data.objective.strengths[0]").value(ApiMessages.translate(strength, locale)))
                     .andExpect(jsonPath("$.data.objective.decision").value("Accept"))
                     .andExpect(jsonPath("$.data.objective.displayScore").value(100))
-                    .andExpect(jsonPath("$.data.job.title").value(strength))
-                    .andExpect(jsonPath("$.data.human.standard.reason").value(strength));
+                    .andExpect(jsonPath("$.data.job.title").value(strength));
         }
     }
 
@@ -247,15 +246,14 @@ class ApiLanguageTest {
             return ApiResponse.success("Case retrieved.", new ReviewDraft("case", 7,
                     new ObjectMapper().createObjectNode().put("source", missing), List.of(),
                     List.of(missing, "Resolve unsupported degreeOrder values."),
-                    List.of("The PDF gives conflicting language levels. Review and enter the correct level.")));
+                    List.of("Local OCR was used on a page. Verify the extracted evidence.")));
         }
         @GetMapping("/api/language/results") ApiResponse<?> results() {
             String strength = "Skills assessed requirements are fully met.";
             var objective = new ObjectMapper().createObjectNode().put("score", 1).put("displayScore", 100).put("decision", "Accept");
             objective.putArray("strengths").add(strength); objective.putArray("gaps");
-            return ApiResponse.success("Case retrieved.", new FiveResults("case", "AUTOMATED_COMPLETE",
-                    new PublicJob("job", "version", 1, strength), objective, null, null,
-                    Map.of("standard", new HumanResult("Submitted", "Accept", strength)), new Privacy(null, true)));
+            return ApiResponse.success("Case retrieved.", new CaseResult("case", "AUTOMATED_COMPLETE",
+                    new PublicJob("job", "version", 1, strength), objective, new Privacy(null, true)));
         }
         @GetMapping("/api/language/publication-error") ResponseEntity<ApiResponse<?>> publicationError() {
             return ResponseEntity.status(409).body(new ApiResponse<>(409, "The draft is not ready for publication.",

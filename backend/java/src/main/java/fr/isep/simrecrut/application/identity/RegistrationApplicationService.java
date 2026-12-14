@@ -18,12 +18,10 @@ import java.time.ZoneOffset;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
-@Profile("!resume-workspace")
 public class RegistrationApplicationService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RegistrationApplicationService.class);
@@ -85,9 +83,9 @@ public class RegistrationApplicationService {
         if (!request.agreedToTerms()) {
             throw new IllegalArgumentException("Accept the terms before registering.");
         }
-        if (request.accountType() != AccountRole.CANDIDATE && request.accountType() != AccountRole.HR) {
+        if (request.accountType() != AccountRole.CANDIDATE) {
             throw new IllegalArgumentException(
-                    "Public registration supports Candidate and HR accounts only.");
+                    "Public registration supports Candidate accounts only.");
         }
 
         String username = inputs.normalizeUsername(request.username());

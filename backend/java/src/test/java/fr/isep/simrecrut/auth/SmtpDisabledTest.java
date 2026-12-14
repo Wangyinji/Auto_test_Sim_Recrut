@@ -17,7 +17,7 @@ class SmtpDisabledTest {
         var properties = new RegistrationProperties(Duration.ofMinutes(10), Duration.ofSeconds(60),
                 5, 5, 30, 500, 60, "test-only");
         var registration = new RegistrationMailSender(sender, properties, "mail@example.test", "", false);
-        var recovery = new PasswordResetMail(sender, "mail@example.test", "test-only", "", false);
+        var recovery = new PasswordResetMail(sender, "mail@example.test", "", false);
 
         assertThrows(RegistrationException.class,
                 () -> registration.sendRegistrationCode("recipient@example.test", "123456"));

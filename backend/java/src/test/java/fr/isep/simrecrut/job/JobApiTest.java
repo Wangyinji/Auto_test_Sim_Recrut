@@ -48,14 +48,14 @@ class JobApiTest {
     @AfterAll static void close() { context.close(); }
     @BeforeEach void resetMocks() { reset(jobs); }
 
-    static org.springframework.test.web.servlet.request.RequestPostProcessor hr() {
+    static org.springframework.test.web.servlet.request.RequestPostProcessor admin() {
         AccountPrincipal actor = new AccountPrincipal(1, ID, UUID.randomUUID().toString(), 0, Instant.now().plusSeconds(600));
-        return authentication(new UsernamePasswordAuthenticationToken(actor, "", List.of(new SimpleGrantedAuthority("ROLE_HR"))));
+        return authentication(new UsernamePasswordAuthenticationToken(actor, "", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
     }
 
     @Test void anonymousAndWrongRoleAreDenied() throws Exception {
-        mvc.perform(get("/api/v1/hr/jobs")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/v1/hr/jobs").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CANDIDATE"))))
+        mvc.perform(get("/api/v1/admin/jobs")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/jobs").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CANDIDATE"))))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(jobs);
     }
@@ -77,8 +77,8 @@ class JobApiTest {
 
     @Test void documentDraftReadAndUpdateAreMapped() throws Exception {
         when(jobs.detail(any(), eq(ID), eq(false))).thenReturn(json.readTree("{\"revision\":1}"));
-        mvc.perform(get("/api/v1/hr/jobs/" + ID).with(hr())).andExpect(status().isOk());
-        mvc.perform(put("/api/v1/hr/jobs/" + ID).with(hr()).header("Idempotency-Key", KEY)
+        mvc.perform(get("/api/v1/admin/jobs/" + ID).with(admin())).andExpect(status().isOk());
+        mvc.perform(put("/api/v1/admin/jobs/" + ID).with(admin()).header("Idempotency-Key", KEY)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"Java\",\"description\":\"Java required\",\"revision\":1}"))
                 .andExpect(status().isOk());
         verify(jobs).update(any(), eq(ID), eq(KEY), eq(new UpdateRequest("Java", "Java required", 1L)));
@@ -87,24 +87,17 @@ class JobApiTest {
     @Test void missingRevisionUnknownFieldsAndMissingKeyAreBadRequests() throws Exception {
         for (String body : List.of("{\"title\":\"Java\",\"description\":\"Java required\"}",
                 "{\"title\":\"Java\",\"description\":\"Java required\",\"revision\":1,\"ownerUserId\":9}")) {
-            mvc.perform(put("/api/v1/hr/jobs/" + ID).with(hr()).header("Idempotency-Key", KEY)
+            mvc.perform(put("/api/v1/admin/jobs/" + ID).with(admin()).header("Idempotency-Key", KEY)
                     .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
         }
-        mvc.perform(post("/api/v1/hr/jobs").with(hr()).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/v1/admin/jobs").with(admin()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"Java\",\"description\":\"Java required\"}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(jobs);
     }
 
-    @Test void asynchronousExtractionReturns202OnDocumentPath() throws Exception {
-        when(jobs.extract(any(), eq(ID), eq(KEY))).thenReturn(json.readTree("{\"status\":\"RUNNING\",\"revision\":2}"));
-        mvc.perform(post("/api/v1/hr/jobs/" + ID + "/extract-requirements").with(hr())
-                .header("Idempotency-Key", KEY).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isAccepted()).andExpect(jsonPath("data.status").value("RUNNING"));
-    }
-
     @Test void cloneUsesPluralDraftsAndDocumentSourceField() throws Exception {
-        mvc.perform(post("/api/v1/hr/jobs/" + ID + "/drafts").with(hr())
+        mvc.perform(post("/api/v1/admin/jobs/" + ID + "/drafts").with(admin())
                 .header("Idempotency-Key", KEY).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"sourceJobVersionId\":\"" + ID + "\"}"))
                 .andExpect(status().isCreated());
@@ -114,7 +107,7 @@ class JobApiTest {
     @Test void conflictResponseIncludesExistingDraftAndSanitizedMessage() throws Exception {
         when(jobs.cloneDraft(any(), anyString(), anyString(), any())).thenThrow(new JobException(409,
                 "An editable draft already exists.", Map.of("draftId", ID, "revision", 2)));
-        mvc.perform(post("/api/v1/hr/jobs/" + ID + "/drafts").with(hr())
+        mvc.perform(post("/api/v1/admin/jobs/" + ID + "/drafts").with(admin())
                 .header("Idempotency-Key", KEY).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"sourceJobVersionId\":\"" + ID + "\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("data.draftId").value(ID))
@@ -131,7 +124,7 @@ class JobApiTest {
 
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc @EnableWebSecurity
-    @Import({SecurityConfig.class, HrJobController.class, CandidateJobController.class,
+    @Import({SecurityConfig.class, AdminJobController.class, CandidateJobController.class,
             JobExceptionHandler.class, AuthenticationErrorHandler.class})
     static class Config {
         @Bean JobService jobs() { return mock(JobService.class); }

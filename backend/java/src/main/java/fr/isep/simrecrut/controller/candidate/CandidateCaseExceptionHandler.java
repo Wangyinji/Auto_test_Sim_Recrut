@@ -3,7 +3,6 @@ package fr.isep.simrecrut.controller.candidate;
 import fr.isep.simrecrut.dto.identity.RegistrationDtos.ApiResponse;
 import fr.isep.simrecrut.service.assessment.CaseException;
 import java.util.*;
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -14,7 +13,6 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
-@Profile("!resume-workspace")
 @RestControllerAdvice(assignableTypes = CandidateCaseController.class)
 public class CandidateCaseExceptionHandler {
     @ExceptionHandler(CaseException.class)

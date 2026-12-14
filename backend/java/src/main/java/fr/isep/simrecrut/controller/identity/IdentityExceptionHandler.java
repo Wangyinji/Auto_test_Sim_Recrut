@@ -6,7 +6,6 @@ import fr.isep.simrecrut.service.identity.RegistrationException;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -18,7 +17,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import fr.isep.simrecrut.service.identity.AuthenticationFlowException;
 import org.springframework.security.core.AuthenticationException;
 
-@Profile("!resume-workspace")
 @RestControllerAdvice(assignableTypes = AuthenticationController.class)
 public class IdentityExceptionHandler {
 

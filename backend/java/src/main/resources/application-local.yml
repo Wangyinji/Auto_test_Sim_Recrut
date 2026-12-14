@@ -1,3 +1,7 @@
+# Local and CI test environment only: adds the test accounts in db/testdata.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/testdata
 logging:
   level:
     fr.isep.simrecrut: INFO

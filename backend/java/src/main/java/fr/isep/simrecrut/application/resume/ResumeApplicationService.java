@@ -8,12 +8,10 @@ import fr.isep.simrecrut.dto.resume.ResumeDtos.RenameRequest;
 import fr.isep.simrecrut.gateway.resume.ResumeGateway;
 import fr.isep.simrecrut.gateway.resume.ResumeGateway.Action;
 import java.util.List;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 @Service
-@Profile("!resume-workspace")
 public class ResumeApplicationService {
 
     private final ResumeGateway gateway;
@@ -60,16 +58,6 @@ public class ResumeApplicationService {
             throw new IllegalArgumentException("Explicit review confirmation is required.");
         }
         return perform(userId, Action.CONFIRM, id, key, json.valueToTree(body));
-    }
-
-    @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:resume:confirm')")
-    public JsonNode publish(long userId, String id, String key) throws Exception {
-        return perform(userId, Action.UPLOAD, id, key, null);
-    }
-
-    @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:resume:confirm')")
-    public JsonNode cleanup(long userId, String id, String key) throws Exception {
-        return perform(userId, Action.CLEANUP, id, key, null);
     }
 
     @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:resume:edit')")

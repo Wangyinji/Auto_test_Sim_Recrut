@@ -4,7 +4,6 @@ import fr.isep.simrecrut.dto.identity.RegistrationDtos.ApiResponse;
 import fr.isep.simrecrut.dto.identity.RoleDtos.RoleSummary;
 import fr.isep.simrecrut.service.identity.RoleQueryService;
 import java.util.List;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,7 +11,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@Profile("!resume-workspace")
 @RequestMapping("/api/v1/admin/roles")
 public class AdminRoleController {
 

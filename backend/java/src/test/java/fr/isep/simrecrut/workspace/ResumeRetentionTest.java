@@ -30,10 +30,8 @@ class ResumeRetentionTest {
             try (var files = Files.list(directory.resolve("originals"))) { assertEquals(0, files.count()); }
         } finally { service.shutdown(); }
     }
-    @Test void confirmationLocksFactsAndCloudFailureRetriesWithoutRestoringAccess() throws Exception {
-        ResumeService service = new ResumeService(directory) {
-            @Override java.sql.Connection cloud() throws Exception { throw new java.io.IOException("Unavailable"); }
-        };
+    @Test void confirmationLocksFactsAndDeletionRemovesEverything() throws Exception {
+        ResumeService service = new ResumeService(directory);
         try {
             service.clock = Clock.fixed(Instant.parse("2026-10-01T00:00:00Z"), ZoneOffset.UTC);
             String id = create(service); var draft = Facts.empty();
@@ -45,11 +43,8 @@ class ResumeRetentionTest {
             assertEquals("2026-10-31T00:00:00Z", service.detail(id).path("expires_at").asText());
             body.put("confirmed", false); assertThrows(IllegalArgumentException.class, () -> service.save(id, body));
             assertThrows(IllegalArgumentException.class, () -> service.clean(id, Facts.JSON.createObjectNode()));
-            service.patch(id, ResumeService.fields("cloud_revision", 2));
-            assertEquals(false, ((Map<?, ?>) service.delete(id)).get("deleted"));
+            assertEquals(true, ((Map<?, ?>) service.delete(id)).get("deleted"));
             assertThrows(IllegalArgumentException.class, () -> service.detail(id));
-            service.sweep(); assertEquals("PURGING", service.storedRow(id).path("status").asText());
-            service.patch(id, ResumeService.fields("cloud_revision", null)); service.sweep();
             assertTrue(service.query("SELECT * FROM resumes").isEmpty());
         } finally { service.shutdown(); }
     }

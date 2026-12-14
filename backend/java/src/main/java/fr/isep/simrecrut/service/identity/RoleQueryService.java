@@ -3,12 +3,10 @@ package fr.isep.simrecrut.service.identity;
 import fr.isep.simrecrut.dto.identity.RoleDtos.RoleSummary;
 import fr.isep.simrecrut.mapper.identity.RoleMapper;
 import java.util.List;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 @Service
-@Profile("!resume-workspace")
 public class RoleQueryService {
 
     private final RoleMapper roles;

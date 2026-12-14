@@ -6,14 +6,12 @@ import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointR
 import org.springframework.boot.actuate.health.HealthEndpoint;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
-@Profile("!resume-workspace")
 @EnableMethodSecurity
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
@@ -35,13 +33,11 @@ public class SecurityConfig {
                 "/api/v1/admin/users",
                 "/api/v1/admin/users/**",
                 "/api/v1/admin/roles/**",
-                "/api/v1/hr/jobs",
-                "/api/v1/hr/jobs/**",
+                "/api/v1/admin/jobs",
+                "/api/v1/admin/jobs/**",
                 "/api/v1/resumes",
                 "/api/v1/candidate/cases",
                 "/api/v1/candidate/cases/**",
-                "/api/v1/reviewer/tasks/**",
-                "/api/v1/research/cases/**",
                 "/api/v1/resumes/**"))
             .sessionManagement(session -> session
                 .sessionCreationPolicy(
@@ -78,18 +74,11 @@ public class SecurityConfig {
                 .authenticated()
                 .requestMatchers("/api/v1/candidate/cases", "/api/v1/candidate/cases/**")
                 .hasRole("CANDIDATE")
-                .requestMatchers("/api/v1/hr/jobs", "/api/v1/hr/jobs/**")
-                .hasRole("HR")
-                .requestMatchers("/api/v1/hr/cases", "/api/v1/hr/cases/**")
-                .hasRole("HR")
-                .requestMatchers("/api/v1/reviewer/tasks", "/api/v1/reviewer/tasks/**")
-                .hasAnyRole("HR", "RESEARCHER")
-                .requestMatchers("/api/v1/research/cases/**")
-                .hasRole("RESEARCHER")
                 // Published jobs are public: visitors may browse them before signing in.
                 .requestMatchers(HttpMethod.GET, "/api/v1/candidate/jobs", "/api/v1/candidate/jobs/**")
                 .permitAll()
-                .requestMatchers("/api/v1/admin/users", "/api/v1/admin/users/**",
+                .requestMatchers("/api/v1/admin/jobs", "/api/v1/admin/jobs/**",
+                    "/api/v1/admin/users", "/api/v1/admin/users/**",
                     "/api/v1/admin/roles", "/api/v1/admin/roles/**", "/api/v1/admin/permissions")
                 .hasRole("ADMIN")
                 .anyRequest()

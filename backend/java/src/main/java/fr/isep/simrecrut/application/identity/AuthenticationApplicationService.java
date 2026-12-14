@@ -16,13 +16,11 @@ import fr.isep.simrecrut.service.identity.AuthenticationFlowException;
 import fr.isep.simrecrut.service.identity.LoginAttemptService;
 import java.time.Duration;
 import java.time.Instant;
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 
 @Service
-@Profile("!resume-workspace")
 public class AuthenticationApplicationService {
 
     private final PasswordAuthenticationService passwords;

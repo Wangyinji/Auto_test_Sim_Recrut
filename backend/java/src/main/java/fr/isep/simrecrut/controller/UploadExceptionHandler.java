@@ -2,7 +2,6 @@ package fr.isep.simrecrut.controller;
 
 import fr.isep.simrecrut.dto.identity.RegistrationDtos.ApiResponse;
 import java.util.Map;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.CacheControl;
@@ -12,7 +11,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /** Multipart size checks run before Spring has selected a controller. */
-@Profile("!resume-workspace")
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice
 public class UploadExceptionHandler {

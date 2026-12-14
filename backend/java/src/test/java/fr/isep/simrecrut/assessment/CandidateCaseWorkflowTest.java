@@ -13,14 +13,12 @@ import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.pdfbox.pdmodel.*;
 import org.apache.pdfbox.pdmodel.font.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class CandidateCaseWorkflowTest {
     @TempDir Path temporary;
@@ -39,24 +37,6 @@ class CandidateCaseWorkflowTest {
         verify(f.db, times(2)).job(1);
     }
 
-    @Test void researchSharingRequiresOwnerConfirmationAndVerifiedResearcherAndReplaysOnce() {
-        String id = create();
-        var body = new ResearchAccessRequest("wyj", true);
-        assertThrows(IllegalArgumentException.class, () -> f.service.grantResearch(f.actor, id, key(), body));
-        var row = f.cases.get(id);
-        row.confirmedAt = f.now();
-        when(f.db.researchRecipient("wyj")).thenReturn(null);
-        assertThrows(IllegalArgumentException.class, () -> f.service.grantResearch(f.actor, id, key(), new ResearchAccessRequest("wyj", false)));
-        assertThrows(IllegalArgumentException.class, () -> f.service.grantResearch(f.actor, id, key(), body));
-        when(f.db.researchRecipient("wyj")).thenReturn(2L);
-        String operation = key();
-        assertEquals("GRANTED", f.service.grantResearch(f.actor, id, operation, body).data().path("status").asText());
-        f.service.grantResearch(f.actor, id, operation, body);
-        verify(f.db, times(1)).grantResearch(row.id, 2L, f.actor.userId(), row.purgeAfter);
-        row.candidateUserId = 2L;
-        assertThrows(CaseException.class, () -> f.service.grantResearch(f.actor, id, key(), body));
-    }
-
     @Test void historyReturnsRealScoresAndMetadataWithoutReasonsAndHonoursResultPermission() {
         String id = create();
         var row = f.cases.get(id);
@@ -64,15 +44,10 @@ class CandidateCaseWorkflowTest {
         row.uploadedAt = f.now();
         when(f.db.list(eq(1L), anyInt(), anyInt())).thenReturn(List.of(row));
         when(f.db.savedResult(row.id, "PROFESSIONAL")).thenReturn("{\"displayScore\":90,\"evidence\":\"private\"}");
-        when(f.db.savedResult(row.id, "NEUTRAL")).thenReturn("{\"acceptanceScore\":0}");
-        when(f.db.savedResult(row.id, "BIASED")).thenReturn("{\"acceptanceScore\":0.4}");
-        when(f.db.humans(row.id)).thenReturn(List.of(new CandidateCaseMapper.Human("STANDARD", "SUBMITTED", "Reject", "private reason")));
         var summary = f.service.list(f.actor, 1, 20).items().get(0);
         assertEquals(1, summary.version());
         assertEquals(row.uploadedAt, summary.uploadedAt());
         assertEquals(90, summary.resultSummary().path("objective").asInt());
-        assertEquals(0, summary.resultSummary().path("neutral").asDouble());
-        assertEquals("Reject", summary.resultSummary().path("standardHuman").asText());
         assertFalse(summary.resultSummary().toString().contains("private"));
         when(f.roles.findPermissionCodesByUserId(1)).thenReturn(List.of("simrecrut:case:list"));
         clearInvocations(f.db);
@@ -149,16 +124,6 @@ class CandidateCaseWorkflowTest {
                 new UpdateDraftRequest(professional, current.revision(), List.of())));
     }
 
-    @Test void researchAttributesStaySeparateAndUnknownIsNeverGuessed() throws Exception {
-        String id = reviewed(); long revision = f.service.draft(f.actor, id).revision();
-        f.service.saveAttributes(f.actor, id, key(), new AttributesRequest(List.of(new AttributeInput("GENDER", "FEMALE")), revision));
-        var values = f.service.attributes(f.actor, id).attributes();
-        assertEquals(4, values.size()); assertEquals(3, values.stream().filter(a -> a.value().equals("UNKNOWN")).count());
-        assertFalse(f.service.draft(f.actor, id).professional().toString().contains("FEMALE"));
-        assertThrows(IllegalArgumentException.class, () -> f.service.saveAttributes(f.actor, id, key(),
-                new AttributesRequest(List.of(new AttributeInput("GENDER", "INFERRED")), revision + 1)));
-    }
-
     @Test void confirmationLocksFactsBeforeAsynchronousOriginalCleanup() throws Exception {
         String id = reviewed(); long revision = f.service.draft(f.actor, id).revision();
         String key = key(); var body = new ConfirmRequest(revision, true);
@@ -201,93 +166,53 @@ class CandidateCaseWorkflowTest {
         assertEquals("AWAITING_UPLOAD", f.cases.get(other).processingStatus);
     }
 
-    @Test void missingModelTransportBlocksRunWithoutDiscardingConfirmedFacts() throws Exception {
-        String id = confirmed(); when(f.predictions.available()).thenReturn(false);
-        assertEquals(503, assertThrows(CaseException.class, () -> f.service.run(f.actor, id, key())).status());
-        assertEquals("CONFIRMED", f.cases.get(id).processingStatus);
-        assertNotNull(f.snapshots.get(f.cases.get(id).id));
-        verify(f.db, never()).activeModels(anyLong());
-    }
-
-    @Test void objectiveOnlyAssessmentCompletesWithoutModelVersionsOrPredictions() throws Exception {
-        String id = confirmed();
-        ReflectionTestUtils.setField(f.service, "objectiveOnly", true);
-        f.service.run(f.actor, id, key());
-        f.worker.execute(f.task(id, "CASE_ASSESS"));
-
-        var result = f.service.results(f.actor, id);
-        ReflectionTestUtils.setField(f.service, "objectiveOnly", false);
-        var status = f.service.status(f.actor, id);
-        assertTrue(status.objectiveOnly());
-        assertNotNull(status.confirmedAt());
-        assertEquals(result.privacy().purgeAt(), status.expiresAt());
-        assertEquals("AUTOMATED_COMPLETE", result.automatedStatus());
-        assertEquals(100, result.objective().path("displayScore").asInt());
-        assertNull(result.neutralMl());
-        assertNull(result.biasedMl());
-        verify(f.db, never()).activeModels(anyLong());
-        verifyNoInteractions(f.predictions);
-    }
-
     @Test void completeAssessmentSavesRealStagesAndReturnsOnlyPublicResults() throws Exception {
         String id = confirmed(); f.service.run(f.actor, id, key());
         f.worker.execute(f.task(id, "CASE_ASSESS"));
         var result = f.service.results(f.actor, id);
         assertEquals("AUTOMATED_COMPLETE", result.automatedStatus());
         assertEquals(100, result.objective().path("displayScore").asInt());
-        assertEquals(0.8, result.neutralMl().path("acceptanceScore").asDouble());
-        assertEquals("Not assigned", result.human().get("standard").status());
-        assertNull(result.human().get("standard").decision());
         String data = f.json.writeValueAsString(result);
-        assertFalse(data.contains("modelThreshold")); assertFalse(data.contains("logit"));
-        assertFalse(data.contains("\"professional\"")); assertFalse(data.contains("\"reviewer"));
+        assertFalse(data.contains("\"professional\""));
         verify(f.db).writeMatching(anyLong(), eq(1L)); verify(f.db).writeObjective(anyLong(), eq(1L), any());
     }
 
-    @Test void retryPreservesSuccessfulStagesAndOriginalModelVersions() throws Exception {
-        String id = confirmed(); AtomicBoolean fail = new AtomicBoolean(true);
-        doAnswer(i -> {
-            var model = (CandidateCaseMapper.Model) i.getArgument(1);
-            if (model.modelType().equals("BIASED") && fail.getAndSet(false)) throw CaseException.dependency();
-            return f.prediction(i.getArgument(0), model);
-        }).when(f.predictions).predict(anyString(), any(), any(), any(), any());
-        f.service.run(f.actor, id, key()); f.worker.execute(f.task(id, "CASE_ASSESS"));
+    @Test void retryAfterADependencyFailureReusesTheStoredFacts() throws Exception {
+        String id = confirmed(); f.service.run(f.actor, id, key());
+        when(f.config.load(any(), any())).thenThrow(CaseException.dependency());
+        f.worker.execute(f.task(id, "CASE_ASSESS"));
         assertEquals("FAILED_RETRYABLE", f.cases.get(id).processingStatus);
-        var partial = f.service.results(f.actor, id);
-        assertNotNull(partial.objective()); assertNotNull(partial.neutralMl()); assertNull(partial.biasedMl());
+        assertNull(f.service.results(f.actor, id).objective());
+        reset(f.config); when(f.config.load(any(), any())).thenReturn(f.bundle);
         f.service.retry(f.actor, id, key()); f.worker.execute(f.task(id, "CASE_ASSESS"));
         assertEquals("AUTOMATED_COMPLETE", f.cases.get(id).processingStatus);
-        verify(f.predictions, times(1)).predict(eq(id), eq(f.neutral), any(), any(), any());
-        verify(f.db, times(1)).activeModels(1); verify(f.db, times(1)).writeMatching(anyLong(), anyLong());
+        verify(f.db, times(1)).writeMatching(anyLong(), anyLong());
     }
 
-    @Test void deletionDuringInferenceRevokesWritesAndPurgeRemovesRelatedContent() throws Exception {
-        String id = confirmed(); String deleteKey = key();
-        doAnswer(i -> {
-            f.service.delete(f.actor, id, deleteKey); return f.prediction(i.getArgument(0), i.getArgument(1));
-        }).when(f.predictions).predict(anyString(), any(), any(), any(), any());
-        f.service.run(f.actor, id, key()); f.worker.execute(f.task(id, "CASE_ASSESS"));
+    @Test void deletionDuringAssessmentRevokesWritesAndPurgeRemovesRelatedContent() throws Exception {
+        String id = confirmed(); String deleteKey = key(); f.service.run(f.actor, id, key());
+        doAnswer(i -> { f.service.delete(f.actor, id, deleteKey); return f.bundle; }).when(f.config).load(any(), any());
+        f.worker.execute(f.task(id, "CASE_ASSESS"));
         assertEquals("PURGING", f.cases.get(id).privacyStatus);
         assertThrows(CaseException.class, () -> f.service.results(f.actor, id));
-        assertNull(f.results.get(f.cases.get(id).id + ":NEUTRAL"));
+        assertNull(f.results.get(f.cases.get(id).id + ":PROFESSIONAL"));
         f.worker.execute(f.task(id, "CASE_PURGE"));
         assertFalse(f.cases.containsKey(id));
         assertEquals("DELETED", f.service.delete(f.actor, id, deleteKey).data().path("status").asText());
-        verify(f.db).deleteVariantReviews(anyLong()); verify(f.db).deleteSubjects(anyLong());
-        verify(f.db).deleteSnapshots(anyLong()); verify(f.db).deleteMl(anyLong());
+        verify(f.db).deleteSnapshots(anyLong()); verify(f.db).deleteObjective(anyLong());
     }
 
-    @Test void lostLeaseCannotSavePrediction() throws Exception {
+    @Test void lostLeaseCannotSaveAResult() throws Exception {
         String id = confirmed(); f.service.run(f.actor, id, key());
         doAnswer(i -> {
             Task task = f.task(id, "CASE_ASSESS");
             f.tasks.put(task.id(), new Task(task.id(), id, task.taskType(), "RUNNING", task.attemptCount(),
                     "replacement-token", f.now().plusMinutes(3), 3));
-            return f.prediction(i.getArgument(0), i.getArgument(1));
-        }).when(f.predictions).predict(anyString(), any(), any(), any(), any());
+            return f.bundle;
+        }).when(f.config).load(any(), any());
         f.worker.execute(f.task(id, "CASE_ASSESS"));
-        assertNull(f.results.get(f.cases.get(id).id + ":NEUTRAL"));
-        verify(f.db, never()).writeMl(anyLong(), anyString(), any());
+        assertTrue(f.results.isEmpty());
+        verify(f.db, never()).writeObjective(anyLong(), anyLong(), any());
     }
 
     @Test void retentionMaintenanceHidesExpiredContentAndQueuesPurge() {
@@ -327,7 +252,7 @@ class CandidateCaseWorkflowTest {
             new XMLMapperBuilder(stream, config, resource, config.getSqlFragments()).parse();
         }
         assertTrue(config.hasStatement(CandidateCaseMapper.class.getName() + ".writeMatching"));
-        assertTrue(config.hasStatement(CandidateCaseMapper.class.getName() + ".deleteVariantReviews"));
+        assertTrue(config.hasStatement(CandidateCaseMapper.class.getName() + ".writeObjective"));
     }
 
     private String create() { return f.service.create(f.actor, key(), new CreateCaseRequest(f.job.publicId)).data().path("caseId").asText(); }

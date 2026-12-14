@@ -1,7 +1,8 @@
 package fr.isep.simrecrut.integration.pdf;
 
 import static org.junit.jupiter.api.Assertions.*;
-import java.nio.charset.StandardCharsets;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.file.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
@@ -10,13 +11,18 @@ import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 
 /** Evaluate explicit professional labels using synthetic English and French fixtures. */
 class ProfessionalExtractionTest {
+    private static ObjectNode extract(String text) {
+        ObjectNode result = fr.isep.simrecrut.workspace.Facts.empty();
+        new ProfessionalFactExtractor().extract((ObjectNode) result.get("professional"), text, null);
+        return result;
+    }
     @Test void linksCompanyDatesAndSkillsWithoutLeakingAcrossJobs() throws Exception {
         String text = "Work Experience\nDatabricks 2025/06 - Present\nMember of Technical Staff, Storage Team\n"
             + "Neon 2024/02 - 2025/06\nSystems Software Engineer, Storage Team\nBuild Postgres storage\n"
             + "Neon, Software Engineering Intern 2023/05 - 2023/08\nRocksDB and Web-Assembly SQL driver\n"
             + "RisingWave Labs, Database System R&D Intern 2021/08 - 2022/07\nRust streaming database\n"
             + "Open-Source Contributions\nPersonal Projects\nJava Docker";
-        var result = new LocalResumeCleaner().clean("fixture.txt", text.getBytes(StandardCharsets.UTF_8));
+        var result = extract(text);
         var rows = result.path("professional").path("experience");
         assertEquals(4, rows.size());
         assertEquals("2025-06", rows.get(0).path("startMonth").asText());
@@ -34,7 +40,7 @@ class ProfessionalExtractionTest {
         for (String text : new String[]{
             "Name: Private Person\nSkills\nJava Docker\nExperience\nSoftware Engineer 2020-01 - 2022-06\nEducation\nMaster Computer Science\nLanguages\nEnglish C1\nProjects\nWeb API Java Docker",
             "Nom: Private Person\nCompetences\nJava Docker\nExperience professionnelle\nDeveloppeur 2020-01 - 2022-06\nFormation\nMaster Informatique\nLangues\nAnglais C1\nProjets\nWeb API Java Docker"}) {
-            var result = new LocalResumeCleaner().clean("fixture.txt", text.getBytes(StandardCharsets.UTF_8));
+            var result = extract(text);
             var p = result.path("professional");
             String[] groups = {"skills", "experience", "education", "languages", "projects"};
             int[] counts = {2, 1, 1, 1, 1};
@@ -47,14 +53,13 @@ class ProfessionalExtractionTest {
             assertEquals("EN", p.path("languages").get(0).path("languageCode").asText());
             assertEquals("C1", p.path("languages").get(0).path("levelCode").asText());
             assertFalse(result.toString().contains("Private Person"));
-            result.remove(java.util.List.of("schemaVersion", "cleanerVersion", "status"));
             fr.isep.simrecrut.workspace.Facts.validate(result);
         }
         Files.createDirectories(Path.of("target"));
         Files.writeString(Path.of("target/extraction-accuracy.json"), "{\"scope\":\"two synthetic bilingual fixtures; not real-world accuracy\",\"expectedFacts\":" + expected + ",\"matchedFacts\":" + matched + ",\"unexpectedFacts\":0}");
     }
     @Test void preservesUnknownsAndRejectsNegativeSkillStatements() throws Exception {
-        var result = new LocalResumeCleaner().clean("fixture.txt", "Skills\nNo Java experience\nExperience\nSoftware Engineer 2020 - 2022\nEducation\nBachelor Unknown subject\nLanguages\nFrench fluent".getBytes(StandardCharsets.UTF_8));
+        var result = extract("Skills\nNo Java experience\nExperience\nSoftware Engineer 2020 - 2022\nEducation\nBachelor Unknown subject\nLanguages\nFrench fluent");
         var p = result.path("professional");
         assertEquals(0, p.path("skills").size());
         assertTrue(p.path("experience").get(0).path("startMonth").isNull());
@@ -63,14 +68,14 @@ class ProfessionalExtractionTest {
     }
     @Test void recognizesEnglishFrenchAndNumericMonthFormats() throws Exception {
         for (String date : new String[]{"January 2020 - June 2022", "janvier 2020 - juin 2022", "01/2020 - 06/2022"}) {
-            var result = new LocalResumeCleaner().clean("fixture.txt", ("Experience\nSoftware Engineer " + date).getBytes(StandardCharsets.UTF_8));
+            var result = extract(("Experience\nSoftware Engineer " + date));
             var fact = result.path("professional").path("experience").get(0);
             assertEquals("2020-01", fact.path("startMonth").asText());
             assertEquals("2022-06", fact.path("endMonth").asText());
         }
     }
     @Test void groupsProjectSkillLinesAndKeepsSeparateExperienceDates() throws Exception {
-        var result = new LocalResumeCleaner().clean("fixture.txt", "Experience\nSoftware Engineer 2020-01 - 2022-06\nSoftware Engineer 2023-01 - Present\nProjects\nJava\nDocker\n\nReact".getBytes(StandardCharsets.UTF_8));
+        var result = extract("Experience\nSoftware Engineer 2020-01 - 2022-06\nSoftware Engineer 2023-01 - Present\nProjects\nJava\nDocker\n\nReact");
         var p = result.path("professional");
         assertFalse(p.path("experience").get(0).path("isCurrent").asBoolean());
         assertTrue(p.path("experience").get(1).path("isCurrent").asBoolean());
@@ -88,7 +93,7 @@ class ProfessionalExtractionTest {
         try (var pdf = new PDDocument(); var bytes = new java.io.ByteArrayOutputStream()) {
             var page = new PDPage(); pdf.addPage(page);
             try (var stream = new PDPageContentStream(pdf, page)) { stream.drawImage(LosslessFactory.createFromImage(pdf, image), 0, 0, page.getMediaBox().getWidth(), page.getMediaBox().getHeight()); }
-            pdf.save(bytes); var result = new LocalResumeCleaner().clean("scan.pdf", bytes.toByteArray());
+            pdf.save(bytes); var result = new LocalCvFactExtractor(new ObjectMapper(), new CvPdfReader()).extract(bytes.toByteArray(), TestCatalogue::load);
             for (String group : java.util.List.of("experience", "education", "languages", "projects")) assertEquals(1, result.path("professional").path(group).size(), group);
             assertEquals(2, result.path("professional").path("skills").size());
             assertTrue(result.path("warnings").toString().contains("Local OCR"));

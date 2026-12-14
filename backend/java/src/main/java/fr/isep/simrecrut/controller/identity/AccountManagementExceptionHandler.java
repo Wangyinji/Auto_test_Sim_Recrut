@@ -4,7 +4,6 @@ import fr.isep.simrecrut.dto.identity.RegistrationDtos.ApiResponse;
 import fr.isep.simrecrut.service.identity.*;
 import jakarta.validation.ConstraintViolationException;
 import java.util.Map;
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.*;
 import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-@Profile("!resume-workspace")
 @RestControllerAdvice(assignableTypes = {AdminUserController.class, RolePermissionController.class,
         PasswordResetController.class})
 public class AccountManagementExceptionHandler {

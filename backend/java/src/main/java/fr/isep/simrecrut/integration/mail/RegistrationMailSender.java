@@ -5,14 +5,12 @@ import fr.isep.simrecrut.i18n.ApiMessages;
 import java.util.Map;
 import fr.isep.simrecrut.service.identity.RegistrationException;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Profile;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("!resume-workspace")
 public class RegistrationMailSender {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(RegistrationMailSender.class);
 

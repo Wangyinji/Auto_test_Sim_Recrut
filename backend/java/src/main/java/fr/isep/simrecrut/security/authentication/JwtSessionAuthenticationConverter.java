@@ -8,7 +8,6 @@ import fr.isep.simrecrut.security.currentuser.AccountPrincipal;
 import fr.isep.simrecrut.service.identity.AuthenticationFlowException;
 import java.time.Instant;
 import java.util.LinkedHashSet;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
@@ -19,7 +18,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("!resume-workspace")
 public class JwtSessionAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
     private final RedisSessionStore sessions;

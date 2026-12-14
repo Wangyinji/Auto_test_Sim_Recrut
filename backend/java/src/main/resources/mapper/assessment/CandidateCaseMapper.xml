@@ -1,17 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper">
-    <select id="researchRecipient" resultType="long">
-        SELECT u.id FROM sim_user u WHERE u.username = #{username} AND u.status = 'ACTIVE'
-        AND u.email_verified_at IS NOT NULL AND EXISTS (SELECT 1 FROM sim_user_role ur
-            JOIN sim_role r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.role_code = 'RESEARCHER')
-        FOR SHARE
-    </select>
-    <insert id="grantResearch">
-        INSERT INTO sim_case_access_grant (case_id, user_id, granted_by, access_type, expires_at)
-        VALUES (#{caseId}, #{recipient}, #{actor}, 'RESEARCH_READ', #{expiry})
-        ON DUPLICATE KEY UPDATE granted_by = #{actor}, expires_at = #{expiry}
-    </insert>
     <select id="lockActor" resultType="long">
         SELECT id FROM sim_user WHERE id = #{userId} AND status = 'ACTIVE'
         AND email_verified_at IS NOT NULL AND security_version = #{version} FOR UPDATE
@@ -33,7 +22,7 @@
     </select>
     <select id="count" resultType="long">SELECT COUNT(*) FROM sim_assessment_case WHERE <include refid="retained"/></select>
     <sql id="jobColumns">
-        v.*, j.public_id AS job_public_id, j.owner_user_id, v.title_snapshot AS title,
+        v.*, j.public_id AS job_public_id, v.title_snapshot AS title,
         r.version_code AS matching_rule_version, r.status AS rule_status, r.config_path, r.config_sha256
     </sql>
     <sql id="jobJoins">
@@ -50,13 +39,10 @@
             AND newer.status = 'PUBLISHED' AND newer.version_no > v.version_no) FOR SHARE
     </select>
     <sql id="protocolColumns">
-        p.id, p.matching_rule_version_id, p.feature_schema_version_id, p.version_code, p.t_rule,
-        f.version_code AS schema_version, f.schema_path, f.schema_sha256, f.dimension_count
+        p.id, p.matching_rule_version_id, p.version_code, p.t_rule
     </sql>
     <sql id="protocolJoins">
-        FROM sim_protocol_version p JOIN sim_feature_schema_version f ON f.id = p.feature_schema_version_id
-        JOIN sim_bias_protocol_version b ON b.id = p.bias_protocol_version_id
-        WHERE p.status = 'FROZEN' AND f.status = 'FROZEN' AND b.status = 'FROZEN'
+        FROM sim_protocol_version p WHERE p.status = 'FROZEN'
     </sql>
     <select id="protocols" resultType="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper$Protocol">
         SELECT <include refid="protocolColumns"/> <include refid="protocolJoins"/>
@@ -65,20 +51,11 @@
     <select id="protocol" resultType="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper$Protocol">
         SELECT <include refid="protocolColumns"/> <include refid="protocolJoins"/> AND p.id = #{id}
     </select>
-    <select id="activeModels" resultType="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper$Model">
-        SELECT id, feature_schema_version_id, protocol_version_id, version_code, model_type,
-            threshold, common_threshold, status, artifact_sha256 FROM sim_model_version
-        WHERE protocol_version_id = #{protocolId} AND status = 'ACTIVE' ORDER BY id FOR SHARE
-    </select>
-    <select id="model" resultType="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper$Model">
-        SELECT id, feature_schema_version_id, protocol_version_id, version_code, model_type,
-            threshold, common_threshold, status, artifact_sha256 FROM sim_model_version WHERE id = #{id}
-    </select>
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO sim_assessment_case (candidate_user_id, job_version_id, protocol_version_id, public_id,
-            processing_status, human_status, privacy_status, stage, revision_no, purge_after)
+            processing_status, privacy_status, stage, revision_no, purge_after)
         VALUES (#{candidateUserId}, #{jobVersionId}, #{protocolVersionId}, #{publicId}, 'AWAITING_UPLOAD',
-            'NOT_ASSIGNED', 'ACTIVE', 'UPLOAD', 1, #{purgeAfter})
+            'ACTIVE', 'UPLOAD', 1, #{purgeAfter})
     </insert>
     <update id="update">
         UPDATE sim_assessment_case SET processing_status = #{processingStatus}, privacy_status = #{privacyStatus},
@@ -87,7 +64,6 @@
             assessment_reference_month = #{assessmentReferenceMonth}, confirmed_at = #{confirmedAt},
             uploaded_at = #{uploadedAt},
             automated_started_at = #{automatedStartedAt}, automated_completed_at = #{automatedCompletedAt},
-            neutral_model_version_id = #{neutralModelVersionId}, biased_model_version_id = #{biasedModelVersionId},
             purge_after = #{purgeAfter}, deletion_reason = #{deletionReason}, updated_at = UTC_TIMESTAMP(3)
         WHERE id = #{id} AND revision_no = #{revisionNo}
     </update>
@@ -100,16 +76,6 @@
     <insert id="insertSnapshot">
         INSERT INTO sim_case_snapshot (case_id, schema_version, professional_json) VALUES (#{caseId}, #{schema}, #{data})
     </insert>
-    <select id="attributes" resultType="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper$Attribute">
-        SELECT attribute_type AS type, attribute_value AS value, source_type AS source, confirmed
-        FROM sim_case_research_attribute WHERE case_id = #{caseId} ORDER BY attribute_type
-    </select>
-    <delete id="deleteAttributes">DELETE FROM sim_case_research_attribute WHERE case_id = #{caseId}</delete>
-    <insert id="insertAttribute">
-        INSERT INTO sim_case_research_attribute (case_id, attribute_type, attribute_value, source_type)
-        VALUES (#{caseId}, #{type}, #{value}, CASE WHEN #{value} = 'UNKNOWN' THEN 'UNKNOWN' ELSE 'USER_SUPPLIED' END)
-    </insert>
-    <update id="confirmAttributes">UPDATE sim_case_research_attribute SET confirmed = 1 WHERE case_id = #{caseId}</update>
     <select id="receipt" resultType="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper$Receipt">
         SELECT request_hash, case_public_id, action, http_status, response_json FROM sim_case_operation
         WHERE user_id = #{owner} AND operation_key = #{key}
@@ -134,7 +100,7 @@
     </insert>
     <select id="pendingTasks" resultType="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper$Task">
         SELECT id, resource_public_id, task_type, status, attempt_count, lease_token, lease_until, max_attempts
-        FROM sim_async_task WHERE task_type IN ('CASE_EXTRACT', 'CASE_ASSESS', 'CASE_CLEANUP', 'CASE_MODEL_INPUT_CLEANUP', 'CASE_PURGE')
+        FROM sim_async_task WHERE task_type IN ('CASE_EXTRACT', 'CASE_ASSESS', 'CASE_CLEANUP', 'CASE_PURGE')
         AND (status = 'QUEUED' OR (status = 'RUNNING' AND lease_until &lt; UTC_TIMESTAMP(3))) ORDER BY id LIMIT 8
     </select>
     <select id="lockTask" resultType="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper$Task">
@@ -183,10 +149,6 @@
     <insert id="saveResult">
         INSERT INTO sim_case_stage_result (case_id, method, result_json) VALUES (#{caseId}, #{method}, #{data})
     </insert>
-    <select id="humans" resultType="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper$Human">
-        SELECT condition_type, status, decision, reason FROM sim_human_review WHERE case_id = #{caseId}
-        AND purpose = 'PRIMARY' AND candidate_visible = 1 AND status NOT IN ('CANCELLED', 'EXPIRED')
-    </select>
     <insert id="writeMatching">
         INSERT INTO sim_matching_result (case_id, matching_rule_version_id, match_skills, match_experience,
             match_education, match_languages, match_projects, mandatory_pass)
@@ -202,53 +164,14 @@
             result_json->'$.score', result_json->>'$.decision' FROM sim_case_stage_result
         WHERE case_id = #{caseId} AND method = 'PROFESSIONAL'
     </insert>
-    <insert id="writeMl">
-        INSERT INTO sim_ml_result (case_id, model_version_id, feature_schema_version_id, model_type,
-            logit, score, threshold, common_threshold, decision, common_decision)
-        SELECT #{caseId}, #{model.id}, #{model.featureSchemaVersionId}, #{method}, result_json->'$.logit',
-            result_json->'$.acceptanceScore', #{model.threshold}, #{model.commonThreshold}, result_json->>'$.decision',
-            result_json->>'$.commonThresholdDecision' FROM sim_case_stage_result WHERE case_id = #{caseId} AND method = #{method}
-    </insert>
     <select id="maintenanceCases" resultType="fr.isep.simrecrut.entity.assessment.AssessmentCase">
         SELECT * FROM sim_assessment_case WHERE privacy_status = 'PURGING' OR purge_after &lt;= UTC_TIMESTAMP(3)
-            OR cleanup_status = 'PENDING'
-            OR (processing_status IN ('FAILED_FINAL', 'AUTOMATED_COMPLETE') AND EXISTS
-                (SELECT 1 FROM sim_case_model_input m WHERE m.case_id = sim_assessment_case.id AND m.purged_at IS NULL))
-            ORDER BY id LIMIT 100
+            OR cleanup_status = 'PENDING' ORDER BY id LIMIT 100
     </select>
-    <update id="cancelReviews">
-        UPDATE sim_human_review SET status = 'CANCELLED' WHERE case_id = #{caseId} AND status IN ('PENDING', 'OPENED')
-    </update>
-    <sql id="subjectIds">SELECT id FROM sim_experiment_subject WHERE candidate_case_id = #{caseId}</sql>
-    <sql id="variantIds">SELECT id FROM sim_experiment_variant WHERE experiment_subject_id IN (<include refid="subjectIds"/>)</sql>
-    <select id="lockExperiments" resultType="long">
-        SELECT id FROM sim_experiment WHERE id IN (SELECT experiment_id FROM sim_experiment_subject
-            WHERE candidate_case_id = #{caseId}) ORDER BY id FOR UPDATE
-    </select>
-    <update id="invalidateExperiments">
-        UPDATE sim_experiment SET status = 'FAILED' WHERE id IN
-            (SELECT experiment_id FROM sim_experiment_subject WHERE candidate_case_id = #{caseId})
-    </update>
-    <update id="cancelExperimentTasks">
-        UPDATE sim_async_task SET status = 'CANCELLED', payload_json = NULL, output_json = NULL,
-            lease_token = NULL, lease_until = NULL WHERE resource_type = 'EXPERIMENT' AND resource_public_id IN
-            (SELECT e.public_id FROM sim_experiment e JOIN sim_experiment_subject s ON s.experiment_id = e.id
-                WHERE s.candidate_case_id = #{caseId})
-    </update>
-    <delete id="deleteMetrics">DELETE FROM sim_experiment_metric WHERE experiment_id IN
-        (SELECT experiment_id FROM sim_experiment_subject WHERE candidate_case_id = #{caseId})</delete>
-    <delete id="deleteVariantReviews">DELETE FROM sim_human_review WHERE experiment_variant_id IN (<include refid="variantIds"/>)</delete>
-    <delete id="deleteVariantResults">DELETE FROM sim_experiment_result WHERE variant_id IN (<include refid="variantIds"/>)</delete>
-    <delete id="deleteVariants">DELETE FROM sim_experiment_variant WHERE experiment_subject_id IN (<include refid="subjectIds"/>)</delete>
-    <delete id="deleteBaselines">DELETE FROM sim_experiment_subject_assessment WHERE experiment_subject_id IN (<include refid="subjectIds"/>)</delete>
-    <delete id="deleteSubjects">DELETE FROM sim_experiment_subject WHERE candidate_case_id = #{caseId}</delete>
-    <delete id="deleteReviews">DELETE FROM sim_human_review WHERE case_id = #{caseId}</delete>
-    <delete id="deleteGrants">DELETE FROM sim_case_access_grant WHERE case_id = #{caseId}</delete>
     <delete id="deleteArtifacts">DELETE FROM sim_case_temp_artifact WHERE case_id = #{caseId}</delete>
     <delete id="deleteSnapshots">DELETE FROM sim_case_snapshot WHERE case_id = #{caseId}</delete>
     <delete id="deleteMatching">DELETE FROM sim_matching_result WHERE case_id = #{caseId}</delete>
     <delete id="deleteObjective">DELETE FROM sim_objective_result WHERE case_id = #{caseId}</delete>
-    <delete id="deleteMl">DELETE FROM sim_ml_result WHERE case_id = #{caseId}</delete>
     <delete id="deleteResults">DELETE FROM sim_case_stage_result WHERE case_id = #{caseId}</delete>
     <delete id="deleteTasks">DELETE FROM sim_async_task WHERE resource_type = 'CASE' AND resource_public_id = #{caseId}</delete>
     <update id="redactOperations">
@@ -268,24 +191,4 @@
         INSERT INTO sim_audit_event (actor_user_id, action, resource_type, resource_ref_hash, status)
         VALUES (#{actor}, #{action}, 'CASE', #{hash}, 'SUCCESS')
     </insert>
-    <select id="modelInput" resultType="fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper$ModelInput">
-        SELECT payload_sha256, confirmed_at IS NOT NULL AS confirmed, purged_at IS NOT NULL AS purged,
-            cleanup_status = 'REVIEWED' AS reviewed FROM sim_case_model_input WHERE case_id = #{caseId}
-    </select>
-    <insert id="saveModelInput">
-        INSERT INTO sim_case_model_input (case_id, payload_sha256, enabled_text, enabled_portrait, cleanup_status)
-        VALUES (#{caseId}, #{hash}, #{text}, #{portrait}, #{status}) AS incoming
-        ON DUPLICATE KEY UPDATE payload_sha256 = incoming.payload_sha256,
-            enabled_text = incoming.enabled_text, enabled_portrait = incoming.enabled_portrait,
-            cleanup_status = incoming.cleanup_status
-    </insert>
-    <update id="confirmModelInput">
-        UPDATE sim_case_model_input SET confirmed_at = UTC_TIMESTAMP(3), cleanup_status = 'NONE'
-        WHERE case_id = #{caseId} AND confirmed_at IS NULL AND cleanup_status = 'REVIEWED' AND purged_at IS NULL
-    </update>
-    <update id="purgedModelInput">
-        UPDATE sim_case_model_input SET purged_at = UTC_TIMESTAMP(3), cleanup_status = 'COMPLETE', payload_sha256 = NULL
-        WHERE case_id = #{caseId}
-    </update>
-    <delete id="deleteModelInput">DELETE FROM sim_case_model_input WHERE case_id = #{caseId}</delete>
 </mapper>

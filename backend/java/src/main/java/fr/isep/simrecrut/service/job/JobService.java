@@ -15,7 +15,6 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -24,63 +23,58 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
 
 @Service
-@Profile("!resume-workspace")
 public class JobService {
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(JobService.class);
     private final JobMapper db;
     private final ObjectMapper json;
     private final PublicIdGenerator ids;
     private final JobRules rules;
-    private final JobRequirementExtractor extractor;
     private final TransactionTemplate tx;
     private final String ruleCode;
 
     public JobService(JobMapper db, ObjectMapper json, PublicIdGenerator ids, JobRules rules,
-            JobRequirementExtractor extractor, PlatformTransactionManager transactions,
+            PlatformTransactionManager transactions,
             @Value("${simrecrut.jobs.matching-rule-version:}") String ruleCode) {
         this.db = db;
         this.json = json;
         this.ids = ids;
         this.rules = rules;
-        this.extractor = extractor;
         this.tx = new TransactionTemplate(transactions);
         this.ruleCode = ruleCode;
     }
 
     /** Candidate reads return only published public projections, so visitors need no account. */
     public Page<JsonNode> list(AccountPrincipal actor, boolean candidate, int page, int size, String keyword) {
-        if (!candidate) access("HR", "list");
+        if (!candidate) access("ADMIN", "list");
         if (page < 1 || size < 1 || size > 100 || page > 100000 || keyword.length() > 100) {
             throw new IllegalArgumentException("Invalid pagination or search.");
         }
-        Long owner = candidate ? null : actor.userId();
-        return tx.execute(status -> new Page<>(db.list(owner, keyword, (page - 1) * size, size).stream()
-                .map(row -> summary(row, candidate)).toList(), db.count(owner, keyword), page, size));
+        return tx.execute(status -> new Page<>(db.list(!candidate, keyword, (page - 1) * size, size).stream()
+                .map(row -> summary(row, candidate)).toList(), db.count(!candidate, keyword), page, size));
     }
 
     public JsonNode detail(AccountPrincipal actor, String jobId, boolean candidate) {
-        if (!candidate) access("HR", "list");
+        if (!candidate) access("ADMIN", "list");
         id(jobId);
         return tx.execute(status -> {
-            JobVersion row = candidate ? db.published(jobId) : ownedDraft(actor, jobId);
+            JobVersion row = candidate ? db.published(jobId) : draft(jobId);
             if (row == null) throw missing();
             return candidate ? publicDetail(row) : detail(row);
         });
     }
 
     public List<JsonNode> versions(AccountPrincipal actor, String jobId) {
-        access("HR", "list");
+        access("ADMIN", "list");
         return tx.execute(status -> {
-            lock(actor, jobId);
+            lock(jobId);
             return db.versions(jobId).stream().map(row -> summary(row, false)).toList();
         });
     }
 
     public JsonNode version(AccountPrincipal actor, String jobId, String versionId) {
-        access("HR", "list");
+        access("ADMIN", "list");
         id(versionId);
         return tx.execute(status -> {
-            lock(actor, jobId);
+            lock(jobId);
             JobVersion row = db.version(jobId, versionId);
             if (row == null) throw missing();
             return detail(row);
@@ -94,14 +88,13 @@ public class JobService {
     }
 
     public JsonNode create(AccountPrincipal actor, String key, CreateRequest body) {
-        access("HR", "create");
+        access("ADMIN", "create");
         return mutation(actor, key, "create", "", body, () -> {
             if (ruleCode.isBlank()) throw new JobException(503, "Configure the matching rule version first.");
             JobVersion row = db.rule(ruleCode);
             rules.catalogue(row);
             row.jobPublicId = ids.nextId();
             row.publicId = ids.nextId();
-            row.ownerUserId = actor.userId();
             row.createdBy = actor.userId();
             row.title = body.title().trim();
             row.description = body.description().trim();
@@ -109,7 +102,6 @@ public class JobService {
             row.versionNo = 1;
             row.revisionNo = 1L;
             row.status = "DRAFT";
-            row.extractionStatus = "IDLE";
             row.createdAt = LocalDateTime.now(ZoneOffset.UTC);
             row.updatedAt = row.createdAt;
             row.activeCriteriaJson = "[]";
@@ -122,16 +114,15 @@ public class JobService {
     }
 
     public JsonNode update(AccountPrincipal actor, String jobId, String key, UpdateRequest body) {
-        access("HR", "edit");
+        access("ADMIN", "edit");
         return mutation(actor, key, "update", jobId, body, () -> {
-            JobVersion row = editable(actor, jobId, body.revision());
+            JobVersion row = editable(jobId, body.revision());
             boolean changed = !row.description.equals(body.description().trim());
             if (changed) {
                 List<Requirement> invalidated = requirements(row).stream().map(r -> new Requirement(r.criterionType(),
                         r.requirementCode(), r.payload(), r.assessmentIncluded(), r.mandatory(), r.publicVisible(), false,
                         null, null, List.of("The description changed. Review this requirement against the new source."))).toList();
                 replace(row, invalidated);
-                row.extractionStatus = "IDLE";
             }
             row.title = body.title().trim();
             row.description = body.description().trim();
@@ -142,9 +133,9 @@ public class JobService {
     }
 
     public JsonNode saveRequirements(AccountPrincipal actor, String jobId, String key, RequirementsRequest body) {
-        access("HR", "edit");
+        access("ADMIN", "edit");
         return mutation(actor, key, "requirements", jobId, body, () -> {
-            JobVersion row = editable(actor, jobId, body.revision());
+            JobVersion row = editable(jobId, body.revision());
             checkRequirements(body.requirements(), row.description);
             replace(row, body.requirements());
             save(row);
@@ -153,7 +144,7 @@ public class JobService {
     }
 
     public JsonNode saveWeights(AccountPrincipal actor, String jobId, String key, WeightsRequest body) {
-        access("HR", "edit");
+        access("ADMIN", "edit");
         if (new HashSet<>(body.activeCriteria()).size() != body.activeCriteria().size()) {
             throw new IllegalArgumentException("Duplicate assessment area.");
         }
@@ -165,7 +156,7 @@ public class JobService {
             }
         }
         return mutation(actor, key, "weights", jobId, body, () -> {
-            JobVersion row = editable(actor, jobId, body.revision());
+            JobVersion row = editable(jobId, body.revision());
             setWeights(row, body.weights());
             row.activeCriteriaJson = write(body.activeCriteria());
             save(row);
@@ -174,14 +165,14 @@ public class JobService {
     }
 
     public Validation validate(AccountPrincipal actor, String jobId) {
-        access("HR", "publish");
-        return tx.execute(status -> validation(ownedDraft(actor, jobId)));
+        access("ADMIN", "publish");
+        return tx.execute(status -> validation(draft(jobId)));
     }
 
     public JsonNode publish(AccountPrincipal actor, String jobId, String key, RevisionRequest body) {
-        access("HR", "publish");
+        access("ADMIN", "publish");
         return mutation(actor, key, "publish", jobId, body, () -> {
-            JobVersion row = editable(actor, jobId, body.revision());
+            JobVersion row = editable(jobId, body.revision());
             Validation report = validation(row);
             if (!report.valid()) throw new JobException(409, "The draft is not ready for publication.",
                     Map.of("errors", report.errors(), "warnings", report.warnings()));
@@ -196,9 +187,9 @@ public class JobService {
     }
 
     public JsonNode cloneDraft(AccountPrincipal actor, String jobId, String key, CloneRequest body) {
-        access("HR", "create");
+        access("ADMIN", "create");
         return mutation(actor, key, "clone", jobId, body, () -> {
-            lock(actor, jobId);
+            lock(jobId);
             JobVersion existing = db.draft(jobId);
             if (existing != null) throw new JobException(409, "An editable draft already exists.",
                     Map.of("jobId", jobId, "draftId", existing.publicId, "revision", existing.revisionNo));
@@ -214,10 +205,6 @@ public class JobService {
             row.createdBy = actor.userId();
             row.publishedBy = null;
             row.publishedAt = null;
-            row.extractionStatus = "IDLE";
-            row.extractionToken = null;
-            row.extractionStartedAt = null;
-            row.extractionError = null;
             row.createdAt = LocalDateTime.now(ZoneOffset.UTC);
             row.updatedAt = row.createdAt;
             row.publicRequirementsJson = "[]";
@@ -225,83 +212,6 @@ public class JobService {
             replace(row, copied);
             return detail(row);
         });
-    }
-
-    public JsonNode extract(AccountPrincipal actor, String jobId, String key) {
-        access("HR", "edit");
-        return mutation(actor, key, "extract", jobId, Map.of(), () -> {
-            JobVersion row = ownedDraft(actor, jobId);
-            if ("RUNNING".equals(row.extractionStatus)) throw new JobException(409, "Extraction is already running.");
-            if (!requirements(row).isEmpty()) throw new JobException(409, "Remove existing requirements before extraction.");
-            extractor.requireConfigured();
-            JsonNode catalogue = rules.catalogue(row);
-            row.extractionStatus = "RUNNING";
-            row.extractionToken = UUID.randomUUID().toString();
-            row.extractionStartedAt = LocalDateTime.now(ZoneOffset.UTC);
-            row.extractionError = null;
-            save(row);
-            String token = row.extractionToken;
-            long revision = row.revisionNo;
-            String description = row.description;
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    try {
-                        extractor.submit(() -> {
-                            try { finishExtraction(actor, jobId, token, revision, extractor.extract(description, catalogue)); }
-                            catch (Exception error) {
-                                LOG.warn("Job extraction failed: {}", error.getClass().getSimpleName());
-                                if (error instanceof InterruptedException) Thread.currentThread().interrupt();
-                                finishExtraction(actor, jobId, token, revision, null);
-                            }
-                        });
-                    } catch (RuntimeException error) { finishExtraction(actor, jobId, token, revision, null); }
-                }
-            });
-            return extraction(row);
-        });
-    }
-
-    public JsonNode extractionStatus(AccountPrincipal actor, String jobId) {
-        access("HR", "list");
-        return tx.execute(status -> {
-            JobVersion row = ownedDraft(actor, jobId);
-            if ("RUNNING".equals(row.extractionStatus) && row.extractionStartedAt != null
-                    && row.extractionStartedAt.isBefore(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(5))) {
-                row.extractionStatus = "FAILED_RETRYABLE";
-                row.extractionError = "EXTRACTION_INTERRUPTED";
-                row.extractionToken = null;
-                save(row);
-            }
-            return extraction(row);
-        });
-    }
-
-    private void finishExtraction(AccountPrincipal actor, String jobId, String token, long revision, List<Requirement> result) {
-        // afterCommit still has the old connection bound; start an independent transaction explicitly.
-        TransactionTemplate workerTx = new TransactionTemplate(tx.getTransactionManager());
-        workerTx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        workerTx.executeWithoutResult(status -> {
-            if (db.lockActor(actor.userId()) == null) return;
-            if (db.lockJob(jobId, actor.userId()) == null) return;
-            JobVersion row = db.draft(jobId);
-            if (row == null || !Objects.equals(token, row.extractionToken) || row.revisionNo != revision) return;
-            if (result != null) {
-                try { checkRequirements(result, row.description); }
-                catch (IllegalArgumentException invalid) { resultFailure(row); save(row); return; }
-                replace(row, result);
-                row.extractionStatus = "COMPLETE";
-                row.extractionError = null;
-            } else resultFailure(row);
-            row.extractionToken = null;
-            save(row);
-        });
-    }
-
-    private void resultFailure(JobVersion row) {
-        row.extractionStatus = "FAILED_RETRYABLE";
-        row.extractionError = "EXTRACTION_FAILED";
-        row.extractionToken = null;
     }
 
     private JsonNode mutation(AccountPrincipal actor, String key, String action, String jobId,
@@ -313,7 +223,7 @@ public class JobService {
             Map<String, Object> receipt = db.receipt(actor.userId(), key);
             if (receipt != null) {
                 if (!hash.equals(receipt.get("requestHash"))) throw new JobException(409, "Operation key already used for another request.");
-                lock(actor, (String) receipt.get("jobPublicId"));
+                lock((String) receipt.get("jobPublicId"));
                 return read(receipt.get("responseJson").toString());
             }
             JsonNode result = operation.get();
@@ -353,25 +263,24 @@ public class JobService {
         if (value == null || !value.matches("[0-9A-HJKMNP-TV-Z]{26}")) throw new IllegalArgumentException("Invalid job ID.");
     }
 
-    private void lock(AccountPrincipal actor, String jobId) {
+    private void lock(String jobId) {
         id(jobId);
-        if (db.lockJob(jobId, actor.userId()) == null) throw missing();
+        if (db.lockJob(jobId) == null) throw missing();
     }
 
     private JobException missing() { return new JobException(404, "The requested job or version is unavailable."); }
 
-    private JobVersion ownedDraft(AccountPrincipal actor, String jobId) {
-        lock(actor, jobId);
+    private JobVersion draft(String jobId) {
+        lock(jobId);
         JobVersion row = db.draft(jobId);
         if (row == null) throw new JobException(409, "This job has no editable draft. Create one from a published version.");
         return row;
     }
 
-    private JobVersion editable(AccountPrincipal actor, String jobId, long revision) {
-        JobVersion row = ownedDraft(actor, jobId);
+    private JobVersion editable(String jobId, long revision) {
+        JobVersion row = draft(jobId);
         if (row.revisionNo != revision) throw new JobException(409, "The draft changed. Reload before saving.",
                 Map.of("revision", row.revisionNo));
-        if ("RUNNING".equals(row.extractionStatus)) throw new JobException(409, "Wait for extraction before editing.");
         return row;
     }
 
@@ -456,17 +365,6 @@ public class JobService {
         result.set("requirements", json.valueToTree(requirements(row)));
         result.set("activeCriteria", read(row.activeCriteriaJson));
         result.set("weights", json.valueToTree(weights(row)));
-        result.set("extraction", extraction(row));
-        return result;
-    }
-
-    private JsonNode extraction(JobVersion row) {
-        ObjectNode result = json.createObjectNode().put("jobId", row.jobPublicId).put("revision", row.revisionNo)
-                .put("status", row.extractionStatus).put("stage", "REQUIREMENT_EXTRACTION")
-                .put("retryable", "FAILED_RETRYABLE".equals(row.extractionStatus));
-        result.set("errorCode", json.valueToTree(row.extractionError));
-        result.set("message", json.valueToTree(row.extractionError == null ? null : "Extraction did not finish. Retry or review manually."));
-        result.set("updatedAt", json.valueToTree(utc(row.updatedAt)));
         return result;
     }
 

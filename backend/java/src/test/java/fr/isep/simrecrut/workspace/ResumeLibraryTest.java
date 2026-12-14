@@ -79,7 +79,5 @@ class ResumeLibraryTest {
         ((com.fasterxml.jackson.databind.node.ArrayNode) leakedEmail.at("/professional/skills")).addObject()
             .put("skillCode", "person@example.test");
         assertThrows(IllegalArgumentException.class, () -> Facts.validate(leakedEmail));
-        assertFalse(ResumeService.publishedProfessional(valid).has("personal"));
-        assertTrue(ResumeService.publishedProfessional(valid).has("other"));
     }
 }

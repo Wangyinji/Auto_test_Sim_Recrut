@@ -1,56 +1,81 @@
+# Course test environment. Everything runs on this machine; no paid or external service is used.
+#   docker compose -f deploy/compose.yaml up -d --wait                          MySQL, Redis and Mailpit only
+#   docker compose -f deploy/compose.yaml --profile app up -d --build --wait    the whole application
+# The default passwords and secrets are for local tests only. Ports are published on loopback only.
+name: simrecrut-autotest
 services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: simrecrut_test
+      MYSQL_USER: simrecrut_test
+      MYSQL_PASSWORD: ${DB_PASSWORD:-simrecrut-local-only}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-simrecrut-local-root}
+      TZ: UTC
+    ports: ["127.0.0.1:13307:3306"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+    healthcheck:
+      # TCP, because the temporary server of the first start listens on the socket only.
+      test: [CMD-SHELL, 'mysqladmin ping -h 127.0.0.1 -u root -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 3s
+      timeout: 5s
+      retries: 40
   redis:
     image: redis:7-alpine
-    command: [redis-server, --appendonly, "yes"]
-    volumes:
-      - redis-data:/data
+    command: [redis-server, --save, "", --appendonly, "no"]
+    ports: ["127.0.0.1:16380:6379"]
     healthcheck:
       test: [CMD, redis-cli, ping]
-      interval: 5s
+      interval: 3s
       timeout: 3s
-      retries: 12
-    restart: unless-stopped
-
+      retries: 20
+  mailpit:
+    # Catches every email. Web page and API: http://127.0.0.1:18026
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:18026:8025", "127.0.0.1:11026:1025"]
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
+      interval: 3s
+      timeout: 3s
+      retries: 20
   backend:
+    profiles: [app]
     build:
-      context: ../backend/java
-    env_file:
-      - ../.env
+      context: ..
+      dockerfile: backend/java/Dockerfile
     environment:
-      SPRING_PROFILES_ACTIVE: prod
-      JAVA_PORT: "10000"
+      SPRING_PROFILES_ACTIVE: local
+      DB_URL: jdbc:mysql://mysql:3306/simrecrut_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USERNAME: simrecrut_test
+      DB_PASSWORD: ${DB_PASSWORD:-simrecrut-local-only}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ""
-      JOB_RULE_ROOT: /app/model_artifacts/rules
-      MODEL_ARTIFACTS_PATH: /app/model_artifacts
-      CASE_WORKSPACE_PATH: /app/runtime/cases
-      SIMRECRUT_RESUMES_DIRECTORY: /app/runtime/resumes
-    volumes:
-      - ../model_artifacts:/app/model_artifacts:ro
-      - backend-runtime:/app/runtime
+      JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET:-bG9jYWwtdGVzdC1qd3Qtc2VjcmV0LW5vdC1mb3ItcHJvZHVjdGlvbi11c2U=}
+      REGISTRATION_CODE_SECRET: ${REGISTRATION_CODE_SECRET:-bG9jYWwtdGVzdC1tYWlsLXNlY3JldC1ub3QtZm9yLXByb2R1Y3Rpb24tdXNl}
+      SMTP_ENABLED: "true"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    ports: ["127.0.0.1:18081:10000"]
+    volumes: ["backend-runtime:/app/runtime"]
     depends_on:
-      redis:
-        condition: service_healthy
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      mailpit: {condition: service_started}
     healthcheck:
       test: [CMD, curl, --fail, --silent, http://127.0.0.1:10000/actuator/health/readiness]
-      interval: 10s
+      interval: 5s
       timeout: 5s
       start_period: 60s
-      retries: 12
-    restart: unless-stopped
-
+      retries: 20
   frontend:
+    profiles: [app]
     build:
       context: ..
       dockerfile: frontend/Dockerfile
-    ports:
-      - "127.0.0.1:8088:8080"
+    ports: ["127.0.0.1:18088:8080"]
     depends_on:
-      backend:
-        condition: service_healthy
-    restart: unless-stopped
-
+      backend: {condition: service_healthy}
 volumes:
-  redis-data:
+  mysql-data:
   backend-runtime:

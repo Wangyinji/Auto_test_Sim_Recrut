@@ -17,8 +17,6 @@ import fr.isep.simrecrut.service.identity.RoleQueryService;
 import fr.isep.simrecrut.service.identity.AdminAccountService;
 import fr.isep.simrecrut.controller.candidate.CandidateCaseController;
 import fr.isep.simrecrut.service.assessment.CandidateCaseService;
-import fr.isep.simrecrut.service.assessment.ReviewCaseService;
-import fr.isep.simrecrut.controller.review.*;
 import fr.isep.simrecrut.service.job.JobService;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -58,7 +56,6 @@ class ApiDocumentationTest {
     @Autowired AdminAccountService adminService;
     @Autowired PasswordResetApplicationService resetService;
     @Autowired CandidateCaseService caseService;
-    @Autowired ReviewCaseService reviewService;
 
     JsonNode spec() throws Exception {
         return json.readTree(mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
@@ -67,7 +64,7 @@ class ApiDocumentationTest {
 
     @AfterEach void documentationNeverExecutesBusinessOperations() {
         verifyNoInteractions(registrationService, authenticationService, resumeService, roleService, jobService,
-                adminService, resetService, caseService, reviewService);
+                adminService, resetService, caseService);
     }
 
     @Test void everyActivePublicControllerMappingIsDocumented() throws Exception {
@@ -100,10 +97,10 @@ class ApiDocumentationTest {
                 .andReturn().getResponse().getContentAsString());
         assertTrue(all.path("paths").has("/api/v1/auth/login"));
         assertTrue(all.path("paths").has("/api/v1/resumes"));
-        assertTrue(all.path("paths").has("/api/v1/hr/jobs"));
+        assertTrue(all.path("paths").has("/api/v1/admin/jobs"));
         JsonNode group = json.readTree(mvc.perform(get("/v3/api-docs/jobs")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        assertTrue(group.path("paths").has("/api/v1/hr/jobs/{jobId}/drafts"));
+        assertTrue(group.path("paths").has("/api/v1/admin/jobs/{jobId}/drafts"));
         assertFalse(group.path("paths").has("/api/v1/auth/login"));
         mvc.perform(get("/v3/api-docs.yaml/jobs")).andExpect(status().isOk());
     }
@@ -117,7 +114,7 @@ class ApiDocumentationTest {
         assertTrue(document.at("/components/schemas/LoginRequest/properties/password/writeOnly").asBoolean());
         assertEquals("CANDIDATE", document.at("/components/schemas/RegisterRequest/properties/accountType/enum/0").asText());
         assertFalse(document.at("/paths/~1api~1v1~1auth~1me/get/parameters").toString().contains("sessionId"));
-        mvc.perform(get("/api/v1/hr/jobs")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/jobs")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/auth/me")).andExpect(status().isUnauthorized());
     }
 
@@ -143,22 +140,19 @@ class ApiDocumentationTest {
         assertTrue(paths.at("/~1api~1v1~1candidate~1cases~1{caseId}~1cv/post/responses").has("202"));
         assertTrue(paths.at("/~1api~1v1~1candidate~1cases~1{caseId}~1run/post/responses").has("202"));
         assertTrue(paths.at("/~1api~1v1~1candidate~1cases~1{caseId}/delete/responses").has("200"));
-        assertTrue(paths.has("/api/v1/candidate/cases/{caseId}/research-attributes"));
         assertTrue(paths.has("/api/v1/candidate/cases/{caseId}/retry"));
         assertFalse(document.at("/components/schemas/CreateCaseRequest/properties").has("candidateUserId"));
         assertEquals("#/components/schemas/ResumeProfessionalFacts",
                 document.at("/components/schemas/UpdateDraftRequest/properties/professional/$ref").asText());
         assertTrue(document.at("/components/schemas/ObjectiveView/properties").has("score"));
         assertFalse(document.at("/components/schemas/ObjectiveView/properties").has("weights"));
-        assertFalse(document.at("/components/schemas/MlView/properties").has("modelThreshold"));
     }
 
     @Test void dynamicResponseFieldsAndActualStatusesAreExplained() throws Exception {
         JsonNode document = spec();
         JsonNode paths = document.path("paths");
-        assertTrue(paths.at("/~1api~1v1~1hr~1jobs/post/responses").has("201"));
-        assertFalse(paths.at("/~1api~1v1~1hr~1jobs/post/responses").has("200"));
-        assertTrue(paths.at("/~1api~1v1~1hr~1jobs~1{jobId}~1extract-requirements/post/responses").has("202"));
+        assertTrue(paths.at("/~1api~1v1~1admin~1jobs/post/responses").has("201"));
+        assertFalse(paths.at("/~1api~1v1~1admin~1jobs/post/responses").has("200"));
         assertTrue(paths.at("/~1api~1v1~1resumes~1{id}/delete/responses").has("202"));
         JsonNode schemas = document.path("components").path("schemas");
         assertTrue(schemas.path("JobManagedDetail").path("properties").has("weights"));
@@ -167,8 +161,6 @@ class ApiDocumentationTest {
         assertFalse(schemas.path("ResumeDetail").path("properties").has("original_text"));
         assertEquals(5, schemas.path("Requirement").path("properties").path("payload").path("oneOf").size());
         assertEquals("#/components/schemas/ResumeDraft", schemas.path("EditRequest").path("properties").path("draft").path("$ref").asText());
-        JsonNode cleanupData = paths.at("/~1api~1v1~1resumes~1{id}~1cleanup/post/responses/200/content/application~1json/schema/properties/data");
-        assertEquals("boolean", cleanupData.path("type").asText());
     }
 
     @Test void yamlCanBeExportedAsACompleteReferenceFile() throws Exception {
@@ -185,23 +177,6 @@ class ApiDocumentationTest {
         }
     }
 
-    @Test void hrAndHumanReviewContractsDescribeRealRoutesAndSafeResponses() throws Exception {
-        JsonNode document = spec(), paths = document.path("paths");
-        assertTrue(paths.has("/api/v1/hr/cases"));
-        assertTrue(paths.has("/api/v1/hr/cases/{caseId}"));
-        assertTrue(paths.has("/api/v1/reviewer/tasks"));
-        assertTrue(paths.has("/api/v1/reviewer/tasks/{reviewId}"));
-        assertTrue(paths.at("/~1api~1v1~1reviewer~1tasks~1{reviewId}~1submit/post/responses").has("200"));
-        assertTrue(paths.has("/api/v1/research/cases/{caseId}/eligible-reviewers"));
-        assertTrue(paths.at("/~1api~1v1~1research~1cases~1{caseId}~1reviews/post/responses").has("201"));
-        JsonNode schemas = document.path("components").path("schemas");
-        assertFalse(schemas.path("TaskDetail").path("properties").has("objective"));
-        assertFalse(schemas.path("TaskDetail").path("properties").has("weights"));
-        assertFalse(schemas.path("TaskSummary").path("properties").has("decision"));
-        assertFalse(schemas.path("SubmitReviewRequest").path("additionalProperties").asBoolean(true));
-        assertTrue(schemas.path("TaskDetail").path("properties").has("versions"));
-    }
-
     @SpringBootConfiguration
     @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, FlywayAutoConfiguration.class,
             RedisAutoConfiguration.class, RedisRepositoriesAutoConfiguration.class, MailSenderAutoConfiguration.class})
@@ -209,8 +184,7 @@ class ApiDocumentationTest {
             AuthenticationController.class, AdminRoleController.class, ResumeController.class,
             AdminUserController.class, RolePermissionController.class, PasswordResetController.class,
             CandidateCaseController.class,
-            HrCaseController.class, ReviewerTaskController.class, ResearchCaseReviewController.class,
-            HrJobController.class, CandidateJobController.class})
+            AdminJobController.class, CandidateJobController.class})
     static class DocumentationApplication {
         @Bean RegistrationApplicationService registrationApplicationService() { return mock(RegistrationApplicationService.class); }
         @Bean AuthenticationApplicationService authenticationApplicationService() { return mock(AuthenticationApplicationService.class); }
@@ -220,7 +194,6 @@ class ApiDocumentationTest {
         @Bean AdminAccountService adminAccountService() { return mock(AdminAccountService.class); }
         @Bean PasswordResetApplicationService passwordResetApplicationService() { return mock(PasswordResetApplicationService.class); }
         @Bean CandidateCaseService candidateCaseService() { return mock(CandidateCaseService.class); }
-        @Bean ReviewCaseService reviewCaseService() { return mock(ReviewCaseService.class); }
         @Bean JwtDecoder jwtDecoder() { return mock(JwtDecoder.class); }
         @Bean JwtSessionAuthenticationConverter converter() { return mock(JwtSessionAuthenticationConverter.class); }
     }
@@ -237,6 +210,6 @@ class ApiDocumentationDisabledTest {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isNotFound());
         mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isNotFound());
         mvc.perform(get("/swagger-ui.html")).andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/hr/jobs")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/jobs")).andExpect(status().isUnauthorized());
     }
 }

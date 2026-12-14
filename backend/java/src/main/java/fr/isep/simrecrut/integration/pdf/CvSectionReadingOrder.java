@@ -15,7 +15,7 @@ import org.apache.pdfbox.text.TextPosition;
 final class CvSectionReadingOrder {
     private record Heading(float x) { }
 
-    static List<CvProfileExtractor.Line> read(byte[] bytes, List<LocalResumeCleaner.PdfPage> pages,
+    static List<CvProfileExtractor.Line> read(byte[] bytes, List<CvPdfReader.PdfPage> pages,
             Predicate<String> isHeading) throws IOException {
         List<CvProfileExtractor.Line> result = new ArrayList<>();
         try (PDDocument pdf = Loader.loadPDF(bytes)) {

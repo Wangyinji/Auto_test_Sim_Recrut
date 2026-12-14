@@ -26,9 +26,9 @@ class CaseMatchingEngineTest {
             [{"criterionType":"SKILLS","assessmentIncluded":true,"mandatory":true,
             "payload":{"assessedSkillCodes":["Java","Python"]}}]
             """);
-        Protocol protocol = new Protocol(1, 1, 1, "P", new BigDecimal("0.4"), "S", "s", "h", 32);
+        Protocol protocol = new Protocol(1, 1, "P", new BigDecimal("0.4"));
         var result = f.engine.calculate(draft, f.job, requirements,
-                new CaseConfiguration.Bundle(f.bundle.rule(), f.bundle.schema(), protocol), "2026-10");
+                new CaseConfiguration.Bundle(f.bundle.rule(), protocol), "2026-10");
         assertEquals(0.5, result.path("score").asDouble()); assertEquals("Reject", result.path("decision").asText());
         assertEquals(0, result.at("/professional/g").asInt());
     }

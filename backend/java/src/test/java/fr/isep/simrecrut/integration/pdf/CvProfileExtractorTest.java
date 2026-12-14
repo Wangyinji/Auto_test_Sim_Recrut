@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,12 +61,6 @@ class CvProfileExtractorTest {
         assertFalse(other.stream().anyMatch(value -> value.contains("Java") || value.contains("Backend")));
     }
 
-    @Test void offlineDatasetCleanerNeverAddsPersonalGroups() throws Exception {
-        byte[] text = CV.getBytes(StandardCharsets.UTF_8);
-        assertFalse(new LocalResumeCleaner().clean("resume.txt", text).path("professional").has("personal"));
-        assertEquals("Marie DUPONT", personal(new CvProfileExtractor().extract(CV)).get("FULL_NAME"));
-    }
-
     @Test void sectionBodiesFollowTheirVisualHeadingsInTwoColumnPdfs() throws Exception {
         try (var pdf = new PDDocument(); var bytes = new ByteArrayOutputStream()) {
             PDPage page = new PDPage(); pdf.addPage(page);
@@ -84,7 +77,7 @@ class CvProfileExtractorTest {
                 text(stream, 300, 560, "Built Java application");
             }
             pdf.save(bytes); byte[] content = bytes.toByteArray();
-            var profile = new CvProfileExtractor().extract(new LocalResumeCleaner().readPdf(content), content);
+            var profile = new CvProfileExtractor().extract(new CvPdfReader().readPdf(content), content);
             assertEquals(2, profile.path("other").size());
             assertEquals("INTEREST", profile.at("/other/0/categoryCode").asText());
             assertEquals("Chess", profile.at("/other/0/value").asText());
@@ -101,7 +94,7 @@ class CvProfileExtractorTest {
                 text(stream, 40, 710, "Chess"); text(stream, 40, 620, "Sports club");
             }
             pdf.save(bytes); byte[] content = bytes.toByteArray();
-            var profile = new CvProfileExtractor().extract(new LocalResumeCleaner().readPdf(content), content);
+            var profile = new CvProfileExtractor().extract(new CvPdfReader().readPdf(content), content);
             assertEquals("INTEREST", profile.at("/other/0/categoryCode").asText());
             assertEquals("VOLUNTEERING", profile.at("/other/1/categoryCode").asText());
         }
@@ -134,7 +127,7 @@ class CvProfileExtractorTest {
             }
             pdf.save(bytes);
             byte[] content = bytes.toByteArray();
-            var profile = new CvProfileExtractor().extract(new LocalResumeCleaner().readPdf(content), content);
+            var profile = new CvProfileExtractor().extract(new CvPdfReader().readPdf(content), content);
             JsonNode photo = null;
             for (JsonNode item : profile.path("personal")) {
                 if (item.path("fieldCode").asText().equals("PHOTO")) photo = item;

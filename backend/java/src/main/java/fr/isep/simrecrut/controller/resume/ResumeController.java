@@ -10,7 +10,6 @@ import fr.isep.simrecrut.dto.resume.ResumeDtos.RenameRequest;
 import fr.isep.simrecrut.security.currentuser.AccountPrincipal;
 import jakarta.validation.Valid;
 import java.util.List;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,7 +23,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@Profile("!resume-workspace")
 @RequestMapping("/api/v1/resumes")
 public class ResumeController {
 
@@ -72,20 +70,6 @@ public class ResumeController {
             @PathVariable String id, @RequestHeader("Idempotency-Key") String key,
             @Valid @RequestBody EditRequest body) throws Exception {
         return response(200, resumes.confirm(account.userId(), id, key, body));
-    }
-
-    @PostMapping("/{id}/upload")
-    public ResponseEntity<ApiResponse<JsonNode>> publish(@AuthenticationPrincipal AccountPrincipal account,
-            @PathVariable String id, @RequestHeader("Idempotency-Key") String key,
-            @Valid @RequestBody(required = false) EmptyRequest body) throws Exception {
-        return response(200, resumes.publish(account.userId(), id, key));
-    }
-
-    @PostMapping("/{id}/cleanup")
-    public ResponseEntity<ApiResponse<JsonNode>> cleanup(@AuthenticationPrincipal AccountPrincipal account,
-            @PathVariable String id, @RequestHeader("Idempotency-Key") String key,
-            @Valid @RequestBody(required = false) EmptyRequest body) throws Exception {
-        return response(200, resumes.cleanup(account.userId(), id, key));
     }
 
     @PostMapping("/{id}/rename")

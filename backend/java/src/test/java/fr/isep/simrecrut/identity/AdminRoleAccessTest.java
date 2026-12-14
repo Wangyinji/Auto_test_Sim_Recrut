@@ -76,7 +76,7 @@ class AdminRoleAccessTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"CANDIDATE", "HR", "RESEARCHER"})
+    @ValueSource(strings = {"CANDIDATE", "VISITOR"})
     void ordinaryRolesCannotReadCatalogue(String role) throws Exception {
         mvc.perform(get(ENDPOINT).with(jwt().authorities(new SimpleGrantedAuthority("ROLE_" + role))))
                 .andExpect(status().isForbidden())
@@ -117,7 +117,7 @@ class AdminRoleAccessTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("code").value(0))
                 .andExpect(jsonPath("requestId").isNotEmpty())
-                .andExpect(jsonPath("data.length()").value(4))
+                .andExpect(jsonPath("data.length()").value(2))
                 .andExpect(jsonPath("data[0].code").value("CANDIDATE"))
                 .andExpect(jsonPath("data[0].id").doesNotExist());
         verify(roles).findAll();

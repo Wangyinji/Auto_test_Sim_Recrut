@@ -1,7 +1,6 @@
 package fr.isep.simrecrut.workspace;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -15,24 +14,18 @@ import fr.isep.simrecrut.application.resume.ResumeApplicationService;
 import fr.isep.simrecrut.config.SecurityConfig;
 import fr.isep.simrecrut.controller.resume.ResumeController;
 import fr.isep.simrecrut.controller.resume.ResumeExceptionHandler;
-import fr.isep.simrecrut.integration.deepseek.DeepSeekCvFactExtractionClient;
-import fr.isep.simrecrut.integration.pdf.LocalResumeCleaner;
+import fr.isep.simrecrut.integration.pdf.CvPdfReader;
+import fr.isep.simrecrut.integration.pdf.LocalCvFactExtractor;
 import fr.isep.simrecrut.service.job.JobService;
 import fr.isep.simrecrut.security.authentication.AuthenticationErrorHandler;
 import fr.isep.simrecrut.security.authentication.JwtSessionAuthenticationConverter;
 import fr.isep.simrecrut.security.currentuser.AccountPrincipal;
 import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -40,7 +33,6 @@ import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -68,7 +60,6 @@ class ResumeApiTest {
     @TempDir static Path directory;
     private static AnnotationConfigWebApplicationContext context;
     private static MockMvc mvc;
-    private static DataSource dataSource;
 
     @BeforeAll
     static void start() {
@@ -76,19 +67,12 @@ class ResumeApiTest {
         context.setServletContext(new MockServletContext());
         context.register(TestConfiguration.class);
         context.refresh();
-        dataSource = context.getBean(DataSource.class);
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
     @AfterAll
     static void stop() {
         if (context != null) context.close();
-    }
-
-    @BeforeEach
-    void resetCloud() throws Exception {
-        reset(dataSource);
-        when(dataSource.getConnection()).thenThrow(new SQLException("Private connection diagnostic."));
     }
 
     private static MockHttpServletRequestBuilder candidate(MockHttpServletRequestBuilder request, long id) {
@@ -127,17 +111,6 @@ class ResumeApiTest {
         }
     }
 
-    private static DeepSeekCvFactExtractionClient.Response javaSkillReply() {
-        ObjectNode professional = JSON.createObjectNode();
-        professional.putArray("skills").addObject().put("skillCode", "Java")
-                .putObject("evidence").put("page", 1).put("text", "Java").put("source", "EXTRACTED");
-        for (String group : new String[] {"experience", "education", "languages", "projects"}) professional.putArray(group);
-        ObjectNode reply = JSON.createObjectNode();
-        reply.putArray("choices").addObject().put("finish_reason", "stop").putObject("message")
-                .put("content", JSON.createObjectNode().set("professional", professional).toString());
-        return new DeepSeekCvFactExtractionClient.Response(200, reply.toString().getBytes(StandardCharsets.UTF_8));
-    }
-
     private static ObjectNode importBody() throws Exception {
         return JSON.createObjectNode().put("filename", "resume.pdf")
                 .put("content", Base64.getEncoder().encodeToString(pdf(1)));
@@ -167,7 +140,7 @@ class ResumeApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ADMIN", "HR", "RESEARCHER"})
+    @ValueSource(strings = {"ADMIN", "VISITOR"})
     void otherRolesCannotReadCandidateContentEvenWithPermission(String role) throws Exception {
         mvc.perform(actor(get(API), 1, role, "simrecrut:resume:list")).andExpect(status().isForbidden());
     }
@@ -256,36 +229,14 @@ class ResumeApiTest {
     }
 
     @Test
-    void publicationUsesApplicationDataSourceAndCleansOriginal() throws Exception {
-        String id = create(7);
-        mvc.perform(candidate(write(API + "/" + id + "/save", edit(1, false)), 7));
-        mvc.perform(candidate(write(API + "/" + id + "/confirm", edit(2, true)), 7));
-        Connection connection = mock(Connection.class);
-        PreparedStatement insert = mock(PreparedStatement.class);
-        doReturn(connection).when(dataSource).getConnection();
-        when(connection.createStatement()).thenReturn(mock(Statement.class));
-        when(connection.prepareStatement(anyString())).thenReturn(insert);
-        mvc.perform(candidate(write(API + "/" + id + "/upload", JSON.createObjectNode()), 7))
-                .andExpect(status().isOk()).andExpect(jsonPath("data.uploaded").value(true))
-                .andExpect(jsonPath("data.originalRemoved").value(true))
-                .andExpect(jsonPath("data.table").doesNotExist());
-        verify(connection).commit();
-        mvc.perform(candidate(write(API + "/" + id + "/cleanup", JSON.createObjectNode()), 7))
-                .andExpect(status().isOk()).andExpect(jsonPath("data").value(true));
-        mvc.perform(candidate(get(API + "/" + id), 7)).andExpect(jsonPath("data.originalAvailable").value(false));
-    }
-
-    @Test
-    void unavailablePublicationKeepsFactsAndDeletionBlocksAccess() throws Exception {
+    void deletionOfAConfirmedResumeBlocksAccess() throws Exception {
         String id = create(8);
         mvc.perform(candidate(write(API + "/" + id + "/save", edit(1, false)), 8));
         mvc.perform(candidate(write(API + "/" + id + "/confirm", edit(2, true)), 8));
-        mvc.perform(candidate(write(API + "/" + id + "/upload", JSON.createObjectNode()), 8))
-                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("data.retryable").value(true))
-                .andExpect(jsonPath("message").value("The operation could not finish. Retry with the same operation key."));
-        mvc.perform(candidate(get(API + "/" + id), 8)).andExpect(jsonPath("data.confirmed").value(1));
+        mvc.perform(candidate(get(API + "/" + id), 8)).andExpect(jsonPath("data.confirmed").value(1))
+                .andExpect(jsonPath("data.originalAvailable").value(false));
         mvc.perform(candidate(delete(API + "/" + id).header("Idempotency-Key", UUID.randomUUID().toString()), 8))
-                .andExpect(status().isAccepted()).andExpect(jsonPath("data.pending").value(true));
+                .andExpect(status().isOk()).andExpect(jsonPath("data.deleted").value(true));
         mvc.perform(candidate(get(API + "/" + id), 8)).andExpect(status().isNotFound());
     }
 
@@ -297,8 +248,6 @@ class ResumeApiTest {
         ObjectNode body = edit(1, false);
         body.remove("expectedRevision");
         mvc.perform(candidate(write(API + "/" + id + "/save", body), 9)).andExpect(status().isBadRequest());
-        mvc.perform(candidate(write(API + "/" + id + "/cleanup", JSON.createObjectNode()), 9))
-                .andExpect(status().isConflict());
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -308,14 +257,11 @@ class ResumeApiTest {
             ResumeApplicationService.class, LocalResumeGateway.class, AuthenticationErrorHandler.class})
     static class TestConfiguration {
 
-        @Bean UserResumeServices users(DataSource source, ObjectProvider<DeepSeekCvFactExtractionClient> extraction,
+        @Bean UserResumeServices users(ObjectProvider<LocalCvFactExtractor> extraction,
                 ObjectProvider<JobService> jobs) {
-            return new UserResumeServices(directory.toString(), source, extraction, jobs);
+            return new UserResumeServices(directory.toString(), extraction, jobs);
         }
-        /** Library extraction without network access: the provider always quotes the "Java" skill. */
-        @Bean DeepSeekCvFactExtractionClient extraction() {
-            return new DeepSeekCvFactExtractionClient(JSON, new LocalResumeCleaner(), "deepseek-flash", body -> javaSkillReply());
-        }
+        @Bean LocalCvFactExtractor extraction() { return new LocalCvFactExtractor(JSON, new CvPdfReader()); }
         @Bean JobService jobs() throws Exception {
             JobService jobs = mock(JobService.class);
             when(jobs.activeCatalogue()).thenReturn(JSON.readTree("""
@@ -324,7 +270,6 @@ class ResumeApiTest {
                 """));
             return jobs;
         }
-        @Bean DataSource dataSource() { return mock(DataSource.class); }
         @Bean ObjectMapper objectMapper() { return JSON; }
         @Bean JwtDecoder decoder() { return mock(JwtDecoder.class); }
         @Bean JwtSessionAuthenticationConverter converter() { return mock(JwtSessionAuthenticationConverter.class); }

@@ -8,11 +8,8 @@ public class AssessmentCase {
     public Long candidateUserId;
     public Long jobVersionId;
     public Long protocolVersionId;
-    public Long neutralModelVersionId;
-    public Long biasedModelVersionId;
     public String publicId;
     public String processingStatus;
-    public String humanStatus;
     public String privacyStatus;
     public String stage;
     public String draftJson;
@@ -29,8 +26,4 @@ public class AssessmentCase {
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
     public String deletionReason;
-
-    public boolean hasPinnedModels() {
-        return neutralModelVersionId != null || biasedModelVersionId != null;
-    }
 }

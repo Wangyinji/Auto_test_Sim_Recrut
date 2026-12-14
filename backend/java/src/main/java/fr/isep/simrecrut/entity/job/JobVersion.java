@@ -7,7 +7,6 @@ import java.time.LocalDateTime;
 public class JobVersion {
     public Long id;
     public Long jobId;
-    public Long ownerUserId;
     public Long matchingRuleVersionId;
     public Long createdBy;
     public Long publishedBy;
@@ -26,10 +25,6 @@ public class JobVersion {
     public BigDecimal weightEducation;
     public BigDecimal weightLanguages;
     public BigDecimal weightProjects;
-    public String extractionStatus;
-    public String extractionToken;
-    public String extractionError;
-    public LocalDateTime extractionStartedAt;
     public LocalDateTime publishedAt;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;

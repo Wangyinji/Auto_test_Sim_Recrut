@@ -3,8 +3,7 @@ package fr.isep.simrecrut.i18n;
 import fr.isep.simrecrut.dto.identity.RegistrationDtos.ApiResponse;
 import fr.isep.simrecrut.dto.assessment.CandidateCaseDtos.CaseStatus;
 import fr.isep.simrecrut.dto.assessment.CandidateCaseDtos.ReviewDraft;
-import fr.isep.simrecrut.dto.assessment.CandidateCaseDtos.FiveResults;
-import fr.isep.simrecrut.dto.assessment.ReviewDtos.HrCaseDetail;
+import fr.isep.simrecrut.dto.assessment.CandidateCaseDtos.CaseResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import fr.isep.simrecrut.dto.job.JobDtos.Issue;
@@ -42,14 +41,9 @@ public class ApiLanguageResponseAdvice implements ResponseBodyAdvice<Object> {
                     draft.unresolvedRequiredFields().stream().map(value -> ApiMessages.translate(value, locale)).toList(),
                     draft.extractionWarnings().stream().map(value -> ApiMessages.translate(value, locale)).toList());
         }
-        if (data instanceof FiveResults result) {
-            return new FiveResults(result.caseId(), result.automatedStatus(), result.job(), objective(result.objective(), locale),
-                    result.neutralMl(), result.biasedMl(), result.human(), result.privacy());
-        }
-        if (data instanceof HrCaseDetail detail) {
-            return new HrCaseDetail(detail.caseId(), detail.professional(), detail.job(), detail.matching(), detail.weights(),
-                    detail.contributions(), objective(detail.objective(), locale), detail.neutralMl(), detail.biasedMl(),
-                    detail.human(), detail.versions(), detail.expiresAt());
+        if (data instanceof CaseResult result) {
+            return new CaseResult(result.caseId(), result.automatedStatus(), result.job(), objective(result.objective(), locale),
+                    result.privacy());
         }
         if (data instanceof Validation validation) {
             return new Validation(validation.valid(), issues(validation.errors(), locale),
@@ -58,7 +52,7 @@ public class ApiLanguageResponseAdvice implements ResponseBodyAdvice<Object> {
         if (data instanceof CaseStatus status) {
             return new CaseStatus(status.caseId(), status.processingStatus(), status.stage(), status.retryable(),
                     status.errorCode(), ApiMessages.translate(status.message(), locale), status.cleanupStatus(),
-                    status.updatedAt(), status.confirmedAt(), status.expiresAt(), status.objectiveOnly());
+                    status.updatedAt(), status.confirmedAt(), status.expiresAt());
         }
         // Publication validation failures use a map, but arbitrary user data must remain untouched.
         if (error && data instanceof Map<?, ?> map && map.get("errors") instanceof List<?> errors

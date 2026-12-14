@@ -9,10 +9,9 @@ import fr.isep.simrecrut.domain.assessment.CaseMatchingEngine;
 import fr.isep.simrecrut.entity.assessment.AssessmentCase;
 import fr.isep.simrecrut.entity.identity.*;
 import fr.isep.simrecrut.entity.job.JobVersion;
-import fr.isep.simrecrut.gateway.ml.CasePredictionGateway;
-import fr.isep.simrecrut.integration.deepseek.DeepSeekCvFactExtractionClient;
 import fr.isep.simrecrut.integration.pdf.CaseFileStore;
-import fr.isep.simrecrut.integration.pdf.LocalResumeCleaner;
+import fr.isep.simrecrut.integration.pdf.CvPdfReader;
+import fr.isep.simrecrut.integration.pdf.LocalCvFactExtractor;
 import fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper;
 import fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper.*;
 import fr.isep.simrecrut.mapper.identity.RoleMapper;
@@ -32,20 +31,16 @@ class CaseTestSupport {
     final CandidateCaseMapper db = mock(CandidateCaseMapper.class);
     final RoleMapper roles = mock(RoleMapper.class);
     final CaseConfiguration config = mock(CaseConfiguration.class);
-    final CasePredictionGateway predictions = mock(CasePredictionGateway.class);
     final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     final Map<String, AssessmentCase> cases = new LinkedHashMap<>();
     final Map<String, Receipt> receipts = new HashMap<>();
     final Map<Long, String> snapshots = new HashMap<>(), artifacts = new HashMap<>();
     final Map<String, String> results = new HashMap<>();
-    final Map<Long, List<Attribute>> attributes = new HashMap<>();
     final Map<Long, Task> tasks = new LinkedHashMap<>();
     final AccountPrincipal actor = new AccountPrincipal(1, "01AAAAAAAAAAAAAAAAAAAAAAAA",
             UUID.randomUUID().toString(), 0, Instant.now().plusSeconds(3600));
     final JobVersion job = new JobVersion();
-    final Protocol protocol = new Protocol(1, 1, 1, "PROTOCOL_1", new BigDecimal("0.7"), "SCHEMA_1", "schema.json", "hash", 32);
-    final Model neutral = new Model(1, 1, 1, "NEUTRAL_1", "NEUTRAL", 0.5, 0.5, "ACTIVE");
-    final Model biased = new Model(2, 1, 1, "BIASED_1", "BIASED", 0.5, 0.5, "ACTIVE");
+    final Protocol protocol = new Protocol(1, 1, "PROTOCOL_1", new BigDecimal("0.7"));
     final CaseMatchingEngine engine = new CaseMatchingEngine(json);
     final CaseFileStore files;
     final CandidateCaseService service;
@@ -66,17 +61,10 @@ class CaseTestSupport {
             "languageCodes":["EN"],"languageLevelCodes":["B1","C1"],"conditionCodes":["API_DEVELOPMENT"]},
             "degreeOrder":["BACHELOR","MASTER"],"languageLevelOrder":["B1","C1"]}
             """);
-        JsonNode schema = json.readTree("""
-            {"researchAttributes":{"SCHOOL_CATEGORY":["UNKNOWN"],"REFERRAL":["UNKNOWN","YES","NO"],
-            "GENDER":["UNKNOWN","FEMALE","MALE"],"ETHNICITY":["UNKNOWN","MENA"]}}
-            """);
-        bundle = new CaseConfiguration.Bundle(rule, schema, protocol);
+        bundle = new CaseConfiguration.Bundle(rule, protocol);
         when(config.load(any(), any())).thenReturn(bundle);
         when(db.published(job.publicId)).thenReturn(job); when(db.job(1)).thenReturn(job);
         when(db.protocol(1)).thenReturn(protocol); when(db.protocols(eq(1L), anyString())).thenReturn(List.of(protocol));
-        when(db.activeModels(1)).thenReturn(List.of(neutral, biased));
-        when(db.model(1)).thenReturn(neutral); when(db.model(2)).thenReturn(biased);
-        when(predictions.available()).thenReturn(true);
         when(db.requirements(1)).thenReturn(List.of("""
             {"criterionType":"SKILLS","requirementCode":"JAVA","assessmentIncluded":true,
             "mandatory":false,"payload":{"assessedSkillCodes":["Java"]}}
@@ -88,7 +76,7 @@ class CaseTestSupport {
                 .stream().map(s -> "simrecrut:case:" + s).toList());
         when(db.insert(any())).thenAnswer(i -> {
             AssessmentCase row = i.getArgument(0); row.id = ++caseSequence; row.createdAt = row.updatedAt = now();
-            cases.put(row.publicId, copy(row)); attributes.put(row.id, new ArrayList<>()); return 1;
+            cases.put(row.publicId, copy(row)); return 1;
         });
         when(db.find(anyString())).thenAnswer(i -> copy(cases.get(i.getArgument(0))));
         when(db.lock(anyString())).thenAnswer(i -> copy(cases.get(i.getArgument(0))));
@@ -109,16 +97,6 @@ class CaseTestSupport {
         when(db.artifact(anyLong())).thenAnswer(i -> artifacts.get(i.getArgument(0)));
         when(db.insertSnapshot(anyLong(), anyString(), anyString())).thenAnswer(i -> { snapshots.put(i.getArgument(0), i.getArgument(2)); return 1; });
         when(db.snapshot(anyLong())).thenAnswer(i -> snapshots.get(i.getArgument(0)));
-        when(db.attributes(anyLong())).thenAnswer(i -> new ArrayList<>(attributes.getOrDefault(i.getArgument(0), List.of())));
-        when(db.deleteAttributes(anyLong())).thenAnswer(i -> { attributes.put(i.getArgument(0), new ArrayList<>()); return 1; });
-        when(db.insertAttribute(anyLong(), anyString(), anyString())).thenAnswer(i -> {
-            String value = i.getArgument(2); attributes.computeIfAbsent(i.getArgument(0), k -> new ArrayList<>())
-                    .add(new Attribute(i.getArgument(1), value, value.equals("UNKNOWN") ? "UNKNOWN" : "USER_SUPPLIED", false)); return 1;
-        });
-        when(db.confirmAttributes(anyLong())).thenAnswer(i -> {
-            long id = i.getArgument(0); attributes.put(id, attributes.get(id).stream()
-                    .map(a -> new Attribute(a.type(), a.value(), a.source(), true)).toList()); return 1;
-        });
         when(db.enqueue(anyString(), anyString(), anyString())).thenAnswer(i -> {
             long id = ++taskSequence; tasks.put(id, new Task(id, i.getArgument(1), i.getArgument(2), "QUEUED", 0, null, null, 3)); return 1;
         });
@@ -152,10 +130,7 @@ class CaseTestSupport {
         when(db.saveResult(anyLong(), anyString(), anyString())).thenAnswer(i -> { results.put(i.getArgument(0) + ":" + i.getArgument(1), i.getArgument(2)); return 1; });
         when(db.writeMatching(anyLong(), anyLong())).thenReturn(1);
         when(db.writeObjective(anyLong(), anyLong(), any())).thenReturn(1);
-        when(db.writeMl(anyLong(), anyString(), any())).thenReturn(1);
         when(db.audit(anyLong(), anyString(), anyString())).thenReturn(1);
-        when(db.humans(anyLong())).thenReturn(List.of());
-        when(db.lockExperiments(anyLong())).thenReturn(List.of());
         when(db.deleteCase(anyLong())).thenAnswer(i -> { cases.values().removeIf(r -> r.id.equals(i.getArgument(0))); return 1; });
         when(db.redactOperations(anyString())).thenAnswer(i -> {
             receipts.replaceAll((key,r) -> r.casePublicId().equals(i.getArgument(0)) && !r.action().equals("DELETE")
@@ -166,31 +141,11 @@ class CaseTestSupport {
                     ? new Receipt(r.requestHash(), r.casePublicId(), r.action(), 200, i.getArgument(1)) : r); return 1;
         });
         when(db.deleteTasks(anyString())).thenAnswer(i -> { tasks.values().removeIf(t -> t.resourcePublicId().equals(i.getArgument(0))); return 1; });
-        when(predictions.predict(anyString(), any(), any(), any(), any())).thenAnswer(i -> prediction(i.getArgument(0), i.getArgument(1)));
-        service = new CandidateCaseService(db, roles, json, new PublicIdGenerator(), files, config, engine, predictions, transactions, "");
+        service = new CandidateCaseService(db, roles, json, new PublicIdGenerator(), files, config, engine, transactions, "");
         worker = new CandidateCaseWorker(db, json, files,
-                new DeepSeekCvFactExtractionClient(json, new LocalResumeCleaner(), "deepseek-flash", body -> extractionReply()),
-                engine, config, predictions, new PublicIdGenerator(), transactions);
-    }
-    /** A fixed provider reply: one catalogue skill quoted from the "Skills Java" test PDFs. */
-    DeepSeekCvFactExtractionClient.Response extractionReply() {
-        ObjectNode professional = json.createObjectNode();
-        professional.putArray("skills").addObject().put("skillCode", "Java")
-                .putObject("evidence").put("page", 1).put("text", "Java").put("source", "EXTRACTED");
-        for (String group : List.of("experience", "education", "languages", "projects")) professional.putArray(group);
-        ObjectNode reply = json.createObjectNode();
-        reply.putArray("choices").addObject().put("finish_reason", "stop").putObject("message")
-                .put("content", json.createObjectNode().set("professional", professional).toString());
-        return new DeepSeekCvFactExtractionClient.Response(200, reply.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                new LocalCvFactExtractor(json, new CvPdfReader()), engine, config, new PublicIdGenerator(), transactions);
     }
     AssessmentCase copy(AssessmentCase row) { return row == null ? null : json.convertValue(row, AssessmentCase.class); }
     LocalDateTime now() { return LocalDateTime.now(ZoneOffset.UTC); }
     Task task(String caseId, String type) { return tasks.values().stream().filter(t -> t.resourcePublicId().equals(caseId) && t.taskType().equals(type)).findFirst().orElseThrow(); }
-    ObjectNode prediction(String caseId, Model model) {
-        return json.createObjectNode().put("requestId", UUID.randomUUID().toString()).put("caseId", caseId)
-                .put("modelVersion", model.versionCode()).put("featureSchemaVersion", protocol.schemaVersion())
-                .put("logit", 1).put("acceptanceScore", 0.8).put("modelThreshold", model.threshold())
-                .put("commonThreshold", model.commonThreshold()).put("decision", "Accept")
-                .put("commonThresholdDecision", "Accept").put("status", "SUCCESS");
-    }
 }

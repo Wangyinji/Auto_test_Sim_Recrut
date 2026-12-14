@@ -12,7 +12,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -21,7 +20,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-@Profile("!resume-workspace")
 public class AdminAccountService {
     public static final Set<String> ADMIN_CORE = Set.of("simrecrut:role:list", "simrecrut:role:edit",
             "simrecrut:permission:list", "simrecrut:user:list", "simrecrut:user:create", "simrecrut:user:edit",
@@ -274,9 +272,6 @@ public class AdminAccountService {
                 || permission.equals("simrecrut:job:browse")) {
             return List.of(AccountRole.CANDIDATE);
         }
-        if (permission.startsWith("simrecrut:job:") || permission.startsWith("simrecrut:hr-case:")) return List.of(AccountRole.HR);
-        if (permission.startsWith("simrecrut:research:")) return List.of(AccountRole.RESEARCHER);
-        if (permission.startsWith("simrecrut:review:")) return List.of(AccountRole.HR, AccountRole.RESEARCHER);
         return List.of(AccountRole.ADMIN);
     }
 }

@@ -5,12 +5,10 @@ import fr.isep.simrecrut.application.identity.PasswordResetApplicationService;
 import fr.isep.simrecrut.dto.identity.RegistrationDtos.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@Profile("!resume-workspace")
 @RequestMapping("/api/v1/auth/password-reset")
 public class PasswordResetController {
     private final PasswordResetApplicationService service;

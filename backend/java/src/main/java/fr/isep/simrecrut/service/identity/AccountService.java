@@ -52,9 +52,9 @@ public class AccountService {
             throw new IllegalArgumentException("A supported password hash is required.");
         }
 
-        if (roleCode != AccountRole.CANDIDATE && roleCode != AccountRole.HR) {
+        if (roleCode != AccountRole.CANDIDATE) {
             throw new IllegalArgumentException(
-                "Public registration supports Candidate and HR accounts only.");
+                "Public registration supports Candidate accounts only.");
         }
 
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);

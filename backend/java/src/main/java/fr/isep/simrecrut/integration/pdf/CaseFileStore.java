@@ -7,11 +7,9 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
 import org.apache.pdfbox.Loader;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("!resume-workspace")
 public class CaseFileStore {
     private static final java.util.concurrent.Semaphore VALIDATION_CAPACITY = new java.util.concurrent.Semaphore(2);
     private final Path root;

@@ -40,7 +40,7 @@ class CandidateCaseApiTest {
 
     @Test void anonymousAndWrongRoleCannotReadCases() throws Exception {
         mvc.perform(get("/api/v1/candidate/cases")).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/v1/candidate/cases").with(auth("HR", "list"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/candidate/cases").with(auth("ADMIN", "list"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/candidate/cases").with(auth("CANDIDATE"))).andExpect(status().isForbidden());
         verify(f.db, never()).list(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
     }
@@ -57,8 +57,7 @@ class CandidateCaseApiTest {
         mvc.perform(get("/api/v1/candidate/cases/" + id + "/status").with(auth("CANDIDATE", "list")))
                 .andExpect(status().isOk()).andExpect(jsonPath("data.stage").value("UPLOAD"))
                 .andExpect(jsonPath("data.expiresAt").value(f.json.readTree(response).path("data").path("expiresAt").asText()))
-                .andExpect(jsonPath("data.confirmedAt").isEmpty())
-                .andExpect(jsonPath("data.objectiveOnly").value(false));
+                .andExpect(jsonPath("data.confirmedAt").isEmpty());
     }
 
     @Test void strictRequestsRejectOwnerSpoofingAndMissingKeys() throws Exception {
@@ -87,13 +86,13 @@ class CandidateCaseApiTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("data.errorCode").value("CASE_CONFLICT"));
     }
 
-    @Test void malformedIdsAndNestedUnknownFieldsAreRejected() throws Exception {
+    @Test void malformedIdsAndUnknownFieldsAreRejected() throws Exception {
         mvc.perform(get("/api/v1/candidate/cases/not-an-id/status").with(auth("CANDIDATE", "list")))
                 .andExpect(status().isBadRequest());
         String id = create();
-        mvc.perform(put("/api/v1/candidate/cases/" + id + "/research-attributes").with(auth("CANDIDATE", "edit"))
+        mvc.perform(put("/api/v1/candidate/cases/" + id + "/draft").with(auth("CANDIDATE", "edit"))
                 .header("Idempotency-Key", UUID.randomUUID().toString()).contentType("application/json")
-                .content("{\"revision\":1,\"attributes\":[{\"type\":\"GENDER\",\"value\":\"UNKNOWN\",\"source\":\"EXTRACTED\"}]}"))
+                .content("{\"revision\":1,\"professional\":{},\"confirmedAbsent\":[],\"score\":100}"))
                 .andExpect(status().isBadRequest());
     }
 

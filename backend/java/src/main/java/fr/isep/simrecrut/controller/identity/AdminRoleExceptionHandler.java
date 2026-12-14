@@ -2,7 +2,6 @@ package fr.isep.simrecrut.controller.identity;
 
 import fr.isep.simrecrut.dto.identity.RegistrationDtos.ApiResponse;
 import java.util.Map;
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -10,7 +9,6 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@Profile("!resume-workspace")
 @RestControllerAdvice(assignableTypes = AdminRoleController.class)
 public class AdminRoleExceptionHandler {
 

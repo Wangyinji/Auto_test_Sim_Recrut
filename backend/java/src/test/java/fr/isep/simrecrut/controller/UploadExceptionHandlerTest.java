@@ -58,7 +58,7 @@ class UploadExceptionHandlerTest {
     @Test void uploadAdviceDoesNotBypassAuthenticationOrRoleChecks() throws Exception {
         mvc.perform(post(PATH).contentType("multipart/form-data; boundary=test"))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(post(PATH).with(user("hr").roles("HR"))
+        mvc.perform(post(PATH).with(user("admin").roles("ADMIN"))
                         .contentType("multipart/form-data; boundary=test"))
                 .andExpect(status().isForbidden());
     }

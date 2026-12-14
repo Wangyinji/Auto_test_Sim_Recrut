@@ -55,17 +55,11 @@ public final class ApiDocumentationModels {
             Integer currentVersion, String summary, String publishedAt, String description,
             List<PublicRequirement> requirements) { }
 
-    @Schema(name = "JobExtractionStatus")
-    public record ExtractionStatus(String jobId, Long revision,
-            @Schema(allowableValues = {"IDLE", "RUNNING", "COMPLETE", "FAILED_RETRYABLE"}) String status,
-            String stage, Boolean retryable, @Schema(nullable = true) String errorCode,
-            @Schema(nullable = true) String message, @Schema(nullable = true) String updatedAt) { }
-
     @Schema(name = "JobManagedDetail")
     public record ManagedJobDetail(String jobId, String jobVersionId, String title, Integer version,
             Integer currentVersion, String summary, @Schema(nullable = true) String publishedAt, String status, Long revision,
             String createdAt, String description, String matchingRuleVersion, List<Requirement> requirements,
-            List<Criterion> activeCriteria, Weights weights, ExtractionStatus extraction) { }
+            List<Criterion> activeCriteria, Weights weights) { }
 
     @Schema(name = "JobRequirementsView")
     public record RequirementsView(String jobId, Long revision, List<Requirement> requirements) { }
@@ -104,7 +98,7 @@ public final class ApiDocumentationModels {
 
     @Schema(name = "ResumeSummary", description = "SQLite flags confirmed and temporary_original are integers 0 or 1.")
     public record ResumeSummary(String id, String filename, String extension, Long bytes, Integer pages,
-            String status, Integer confirmed, Integer revision, @JsonProperty("cloud_revision") Integer cloudRevision,
+            String status, Integer confirmed, Integer revision,
             @JsonProperty("created_at") String createdAt, @JsonProperty("updated_at") String updatedAt,
             @Schema(nullable = true) String error,
             @JsonProperty("temporary_original") Integer temporaryOriginal,
@@ -114,7 +108,7 @@ public final class ApiDocumentationModels {
 
     @Schema(name = "ResumeDetail")
     public record ResumeDetail(String id, String filename, String extension, Long bytes, Integer pages,
-            String status, Integer confirmed, Integer revision, @JsonProperty("cloud_revision") Integer cloudRevision,
+            String status, Integer confirmed, Integer revision,
             @JsonProperty("created_at") String createdAt, @JsonProperty("updated_at") String updatedAt,
             @Schema(nullable = true) String error,
             @JsonProperty("temporary_original") Integer temporaryOriginal,
@@ -129,8 +123,6 @@ public final class ApiDocumentationModels {
     public record ProcessingResult(Boolean processing) { }
     @Schema(name = "ResumeSaveResult")
     public record SaveResult(Boolean saved) { }
-    @Schema(name = "ResumePublicationResult")
-    public record PublicationResult(Boolean uploaded, Integer revision, Boolean originalRemoved) { }
     @Schema(name = "ResumeDeletionResult")
     public record DeletionResult(Boolean deleted, Boolean pending) { }
 

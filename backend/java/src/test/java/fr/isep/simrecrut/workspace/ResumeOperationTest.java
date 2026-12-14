@@ -46,8 +46,9 @@ class ResumeOperationTest {
         try {
             var body = Facts.JSON.createObjectNode().put("filename", "test.pdf").put("content", TestPdf.base64("Java Docker"));
             String id = (String) ((Map<?, ?>) service.importFile(body)).get("id");
-            var extracted = new fr.isep.simrecrut.integration.pdf.LocalResumeCleaner().clean("test.txt", "Java Docker".getBytes());
-            extracted.remove(List.of("schemaVersion", "cleanerVersion", "status"));
+            var extracted = Facts.empty();
+            for (String code : List.of("Java", "Docker")) extracted.withObject("professional").withArray("skills").addObject().put("skillCode", code);
+            extracted = Facts.validate(extracted);
             service.patch(id, ResumeService.fields("status", "REVIEW_REQUIRED", "draft", extracted.toString()));
             var edited = extracted.deepCopy();
             ((com.fasterxml.jackson.databind.node.ObjectNode) edited.path("professional").path("skills").get(0)).put("skillCode", "Python");

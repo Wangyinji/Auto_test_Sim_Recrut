@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface JobMapper {
     Long lockActor(long userId);
-    Long lockJob(@Param("publicId") String publicId, @Param("owner") long owner);
+    Long lockJob(String publicId);
     Map<String, Object> receipt(@Param("owner") long owner, @Param("key") String key);
     void insertReceipt(@Param("owner") long owner, @Param("key") String key,
             @Param("hash") String hash, @Param("jobId") String jobId, @Param("response") String response);
@@ -21,9 +21,9 @@ public interface JobMapper {
     JobVersion version(@Param("jobPublicId") String jobPublicId, @Param("versionPublicId") String versionPublicId);
     JobVersion published(String jobPublicId);
     List<JobVersion> versions(String jobPublicId);
-    List<JobVersion> list(@Param("owner") Long owner, @Param("keyword") String keyword,
+    List<JobVersion> list(@Param("managed") boolean managed, @Param("keyword") String keyword,
             @Param("offset") int offset, @Param("limit") int limit);
-    long count(@Param("owner") Long owner, @Param("keyword") String keyword);
+    long count(@Param("managed") boolean managed, @Param("keyword") String keyword);
     int updateDraft(JobVersion row);
     void updateJob(@Param("id") long id, @Param("title") String title, @Param("published") boolean published);
     List<String> requirements(long versionId);

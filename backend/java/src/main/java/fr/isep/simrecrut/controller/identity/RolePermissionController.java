@@ -7,13 +7,11 @@ import fr.isep.simrecrut.security.currentuser.AccountPrincipal;
 import fr.isep.simrecrut.service.identity.AdminAccountService;
 import jakarta.validation.Valid;
 import java.util.List;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@Profile("!resume-workspace")
 @RequestMapping("/api/v1/admin")
 public class RolePermissionController {
     private final AdminAccountService service;

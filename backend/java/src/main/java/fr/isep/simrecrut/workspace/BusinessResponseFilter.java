@@ -13,7 +13,6 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
 /** Apply the business envelope even when authentication rejects a request before its controller. */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
-@org.springframework.context.annotation.Profile("!resume-workspace")
 public class BusinessResponseFilter extends OncePerRequestFilter {
     @Override protected boolean shouldNotFilter(HttpServletRequest request) { return !request.getRequestURI().startsWith("/api/v1/resumes"); }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {

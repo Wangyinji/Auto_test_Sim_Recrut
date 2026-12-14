@@ -5,7 +5,6 @@ import fr.isep.simrecrut.service.resume.ResumeException;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.Map;
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +16,6 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@Profile("!resume-workspace")
 @RestControllerAdvice(assignableTypes = ResumeController.class)
 public class ResumeExceptionHandler {
 

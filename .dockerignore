@@ -6,10 +6,7 @@
 **/node_modules
 **/dist
 **/target
-frontend/reference
 runtime
-offline-ml/datasets
-offline-ml/runs
-model_artifacts
+model_artifacts/*
+!model_artifacts/rules
 .local
-offline-ml/runtime

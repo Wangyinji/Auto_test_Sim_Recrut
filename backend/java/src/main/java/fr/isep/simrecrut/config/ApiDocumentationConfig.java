@@ -8,7 +8,6 @@ import fr.isep.simrecrut.dto.identity.RegistrationDtos.*;
 import fr.isep.simrecrut.dto.identity.RoleDtos.RoleSummary;
 import fr.isep.simrecrut.dto.job.JobDtos.Validation;
 import fr.isep.simrecrut.dto.assessment.CandidateCaseDtos;
-import fr.isep.simrecrut.dto.assessment.ReviewDtos;
 import io.swagger.v3.core.converter.*;
 import io.swagger.v3.oas.models.*;
 import io.swagger.v3.oas.models.info.Info;
@@ -24,7 +23,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 
 @Configuration(proxyBeanMethods = false)
-@Profile("!resume-workspace")
 @ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true", matchIfMissing = true)
 public class ApiDocumentationConfig {
     private static final String BEARER = "bearerAuth";
@@ -33,10 +31,7 @@ public class ApiDocumentationConfig {
     public OpenAPI simrecrutOpenApi() {
         return new OpenAPI().openapi("3.0.3")
                 .info(new Info().title("SimRecrut Backend API").version("0.1.0")
-                        .description("Implemented backend routes only. Live database/provider integration is not certified "
-                                + "by this document. Job deployment requires V6 and a frozen matching rule. "
-                                + "Independent account management requires V7. "
-                                + "Candidate case workflows require V8 and compatible frozen protocols/models. "
+                        .description("Implemented backend routes only. "
                                 + "Start with registration/login, then authorize with data.accessToken. "
                                 + "Business API errors use code/message/requestId/data. Success code is zero."))
                 .servers(List.of(new Server().url("/").description("The same backend that serves this documentation")))
@@ -57,10 +52,7 @@ public class ApiDocumentationConfig {
                 case "ResumeController" -> "Candidate resumes";
                 case "CandidateJobController" -> "Candidate jobs";
                 case "CandidateCaseController" -> "Candidate cases";
-                case "HrJobController" -> "HR jobs";
-                case "HrCaseController" -> "HR cases";
-                case "ReviewerTaskController" -> "Assigned human reviews";
-                case "ResearchCaseReviewController" -> "Research review assignments";
+                case "AdminJobController" -> "Managed jobs";
                 default -> controller.replace("Controller", "");
             };
             operation.setTags(List.of(tag));
@@ -140,20 +132,11 @@ public class ApiDocumentationConfig {
 
     private Schema<?> responseSchema(OpenAPI api, String controller, String method, PathItem.HttpMethod verb) {
         return switch (controller) {
-            case "HrCaseController" -> method.equals("list") ? reviewPage(api, ReviewDtos.HrCaseSummary.class) : model(api, ReviewDtos.HrCaseDetail.class);
-            case "ReviewerTaskController" -> switch (method) {
-                case "list" -> reviewPage(api, ReviewDtos.TaskSummary.class);
-                case "detail" -> model(api, ReviewDtos.TaskDetail.class);
-                default -> model(api, ReviewDtos.SubmissionResult.class);
-            };
-            case "ResearchCaseReviewController" -> method.equals("eligible")
-                    ? new ArraySchema().items(model(api, ReviewDtos.EligibleReviewer.class)) : model(api, ReviewDtos.AssignmentResult.class);
             case "CandidateCaseController" -> model(api, switch (method) {
                 case "list" -> CandidateCaseDtos.CasePage.class;
                 case "status" -> CandidateCaseDtos.CaseStatus.class;
                 case "draft" -> CandidateCaseDtos.ReviewDraft.class;
-                case "attributes" -> CandidateCaseDtos.ResearchAttributes.class;
-                case "results" -> CandidateCaseDtos.FiveResults.class;
+                case "results" -> CandidateCaseDtos.CaseResult.class;
                 case "delete" -> CandidateCaseDtos.DeleteResult.class;
                 default -> CandidateCaseDtos.CaseAction.class;
             });
@@ -175,10 +158,9 @@ public class ApiDocumentationConfig {
             });
             case "AdminRoleController" -> new ArraySchema().items(model(api, RoleSummary.class));
             case "CandidateJobController" -> model(api, method.equals("list") ? PublicJobPage.class : PublicJobDetail.class);
-            case "HrJobController" -> switch (method) {
+            case "AdminJobController" -> switch (method) {
                 case "list" -> model(api, ManagedJobPage.class);
                 case "versions" -> new ArraySchema().items(model(api, ManagedJobSummary.class));
-                case "extract", "extraction" -> model(api, ExtractionStatus.class);
                 case "validate" -> model(api, Validation.class);
                 case "requirements" -> model(api, verb == PathItem.HttpMethod.GET ? RequirementsView.class : ManagedJobDetail.class);
                 case "weights" -> model(api, verb == PathItem.HttpMethod.GET ? WeightsView.class : ManagedJobDetail.class);
@@ -191,8 +173,6 @@ public class ApiDocumentationConfig {
                 case "importFile" -> model(api, ImportResult.class);
                 case "clean" -> model(api, ProcessingResult.class);
                 case "save", "confirm" -> model(api, SaveResult.class);
-                case "publish" -> model(api, PublicationResult.class);
-                case "cleanup" -> new BooleanSchema();
                 case "delete" -> model(api, DeletionResult.class);
                 default -> null;
             };
@@ -224,12 +204,11 @@ public class ApiDocumentationConfig {
                 model(api, EducationPayload.class), model(api, LanguagesPayload.class), model(api, ProjectsPayload.class));
         Schema<?> resumeDraft = model(api, ResumeDraft.class);
         Schema<?> caseObjective = model(api, CandidateCaseDtos.ObjectiveView.class);
-        Schema<?> caseMl = model(api, CandidateCaseDtos.MlView.class);
         Set<String> strict = Set.of("CreateRequest", "UpdateRequest", "RequirementsRequest", "WeightsRequest",
                 "RevisionRequest", "CloneRequest", "EmptyRequest", "ImportRequest", "EditRequest", "Requirement", "Weights",
                 "CreateUserRequest", "UpdateUserRequest", "StatusRequest", "RolesRequest", "PermissionsRequest",
                 "ResetCodeRequest", "ResetRequest", "CreateCaseRequest", "UpdateDraftRequest",
-                "AttributesRequest", "AttributeInput", "ConfirmRequest", "Assignment", "AssignReviewsRequest", "SubmitReviewRequest");
+                "ConfirmRequest");
         for (var entry : api.getComponents().getSchemas().entrySet()) {
             Schema<?> schema = entry.getValue();
             if (strict.contains(entry.getKey()) || entry.getKey().startsWith("Job")
@@ -240,10 +219,8 @@ public class ApiDocumentationConfig {
             if (Set.of("UpdateDraftRequest", "ReviewDraft").contains(entry.getKey())) {
                 schema.getProperties().put("professional", model(api, ProfessionalFacts.class));
             }
-            if (entry.getKey().equals("FiveResults")) {
+            if (entry.getKey().equals("CaseResult")) {
                 schema.getProperties().put("objective", new ComposedSchema().allOf(List.of(caseObjective)).nullable(true));
-                schema.getProperties().put("neutralMl", new ComposedSchema().allOf(List.of(caseMl)).nullable(true));
-                schema.getProperties().put("biasedMl", new ComposedSchema().allOf(List.of(caseMl)).nullable(true));
             }
             Schema<?> payload = (Schema<?>) schema.getProperties().get("payload");
             if (payload != null && schema.getProperties().containsKey("criterionType")) {
@@ -261,14 +238,13 @@ public class ApiDocumentationConfig {
                 }
             }
             if (schema.getProperties().containsKey("challengeId") && schema.getProperties().containsKey("accountType")) {
-                schema.getProperties().put("accountType", new StringSchema()._enum(List.of("CANDIDATE", "HR"))
-                        .description("Public registration never grants ADMIN or RESEARCHER."));
+                schema.getProperties().put("accountType", new StringSchema()._enum(List.of("CANDIDATE"))
+                        .description("Public registration never grants ADMIN."));
             }
         }
     }
 
     private int successStatus(String controller, String method) {
-        if (controller.equals("ResearchCaseReviewController") && method.equals("assign")) return 201;
         if (controller.equals("CandidateCaseController")) return switch (method) {
             case "create" -> 201;
             case "upload", "run", "retry", "delete" -> 202;
@@ -276,9 +252,8 @@ public class ApiDocumentationConfig {
         };
         if (controller.equals("AdminUserController") && method.equals("create")) return 201;
         if (controller.equals("AuthenticationController") && method.equals("register")) return 201;
-        if (controller.equals("HrJobController") && Set.of("create", "cloneDraft").contains(method)) return 201;
-        if (controller.equals("HrJobController") && method.equals("extract")
-                || controller.equals("ResumeController") && method.equals("clean")) return 202;
+        if (controller.equals("AdminJobController") && Set.of("create", "cloneDraft").contains(method)) return 201;
+        if (controller.equals("ResumeController") && method.equals("clean")) return 202;
         if (controller.equals("ResumeController") && method.equals("importFile")) return 201;
         return 200;
     }
@@ -291,12 +266,10 @@ public class ApiDocumentationConfig {
             case "status" -> "Read case processing and cleanup state";
             case "draft" -> "Read professional facts for review";
             case "saveDraft" -> "Save professional corrections";
-            case "attributes" -> "Read optional research attributes";
-            case "saveAttributes" -> "Save optional research attributes";
             case "confirm" -> "Freeze facts and queue original cleanup";
-            case "run" -> "Freeze model versions and queue assessment";
+            case "run" -> "Queue the rule-based assessment";
             case "retry" -> "Resume a stored retryable failure";
-            case "results" -> "Read five permitted result slots";
+            case "results" -> "Read the matching score and explanation";
             case "fromResume" -> "Use a confirmed library CV instead of a new upload";
             default -> "Revoke access and queue complete case deletion";
         };
@@ -327,11 +300,8 @@ public class ApiDocumentationConfig {
             case "importFile" -> "Import a temporary PDF resume";
             case "clean" -> "Start professional fact extraction";
             case "confirm" -> "Confirm and lock reviewed professional facts";
-            case "cleanup" -> "Retry temporary original cleanup";
             case "delete" -> "Delete an owned resume";
             case "rename" -> "Rename an owned resume in the library";
-            case "extract" -> "Start job requirement extraction";
-            case "extraction" -> "Read job extraction progress";
             case "validate" -> "Validate the saved job draft";
             case "cloneDraft" -> "Create a draft from a published job version";
             case "versions" -> "List managed job versions";
@@ -341,7 +311,7 @@ public class ApiDocumentationConfig {
             case "draft" -> "Reload the editable job draft";
             case "update" -> "Update the draft title and description";
             case "create" -> "Create a job and initial draft";
-            case "publish" -> controller.equals("ResumeController") ? "Publish confirmed professional JSON" : "Publish an immutable job version";
+            case "publish" -> "Publish an immutable job version";
             case "save" -> "Save the editable professional draft";
             case "list" -> switch (controller) {
                 case "AdminRoleController" -> "List available roles";
@@ -356,24 +326,13 @@ public class ApiDocumentationConfig {
     }
 
     private String description(String controller, String method) {
-        if (controller.equals("HrCaseController")) return "Requires HR and simrecrut:hr-case:list/detail. "
-                + "Only managed-job or unexpired HR_READ-granted retained cases. Unfinished reviewers cannot read results. "
-                + "Professional facts exclude evidence text. No raw CV, research attributes or reviewer identities are returned.";
-        if (controller.equals("ReviewerTaskController")) return "Requires HR/RESEARCHER and simrecrut:review:list/detail/submit. "
-                + "Only assigned retained case tasks with current case access. No automated or other Human results. "
-                + "Standard omits the research scenario. Submit requires Idempotency-Key and locks a valid decision/reason. "
-                + "Earlier answers remain hidden until all assigned conditions have been submitted.";
-        if (controller.equals("ResearchCaseReviewController")) return "Requires RESEARCHER, simrecrut:research:review:assign "
-                + "and an unexpired RESEARCH_READ grant. Assign one primary task per condition; repeat assignment conflicts. "
-                + "Reviewer eligibility is rechecked on writes. Rubrics/instructions come from the frozen feature schema. "
-                + "Flyway V9 installs review permissions for the applicable roles.";
         if (controller.equals("CandidateCaseController")) return "Requires CANDIDATE and the operation-specific "
                 + "simrecrut:case permission. Own retained cases only. All writes require Idempotency-Key, "
-                + "including creation; draft/attribute/confirmation writes also require revision. Upload uses multipart file. "
-                + "Confirmation freezes inputs. The normal run requires compatible models and configured inference paths. "
-                + "Objective-only mode skips inference; status includes objectiveOnly and the case retention deadline. "
-                + "HTTP 202 is accepted, not completed. Retry preserves successful results and frozen versions. "
-                + "PURGING content is inaccessible. Objective and ML scores use separate scales. No sample results are generated.";
+                + "including creation; draft/confirmation writes also require revision. Upload uses multipart file. "
+                + "Confirmation freezes inputs. Scores come from the frozen matching rule only. "
+                + "Status includes the case retention deadline. "
+                + "HTTP 202 is accepted, not completed. Retry preserves saved results. "
+                + "PURGING content is inaccessible. No sample results are generated.";
         if (controller.equals("AdminUserController")) return "Requires ADMIN and the operation-specific simrecrut:user permission. "
                 + "Use public account IDs and the latest revision. Username is immutable; email changes require mailbox proof. "
                 + "Created accounts cannot sign in until password setup. Creation does not send email automatically: request a "
@@ -389,7 +348,7 @@ public class ApiDocumentationConfig {
         if (controller.equals("AuthenticationController")) {
             return switch (method) {
                 case "requestCode" -> "Public endpoint. Returns a challengeId; the code is delivered by email. Rate limits apply.";
-                case "register" -> "Public endpoint. Supply the email challenge/code, terms agreement and CANDIDATE or HR account type.";
+                case "register" -> "Public endpoint. Supply the email challenge/code, terms agreement and the CANDIDATE account type.";
                 case "login" -> "Public endpoint. Supply identifier and password. Copy data.accessToken into Swagger UI Authorize; enter the token without a Bearer prefix.";
                 case "currentUser" -> "Bearer token required. Returns the current database-backed roles and permissions.";
                 default -> "Bearer token required. Revokes this Redis session; the token cannot be reused afterward.";
@@ -409,19 +368,17 @@ public class ApiDocumentationConfig {
             return "Requires CANDIDATE and simrecrut:resume:" + permission + ". Own retained resumes only. "
                     + "This library is separate from job assessment cases. Save uses confirmed=false; confirm uses true. "
                     + "Writes require Idempotency-Key. Reload detail for the next expectedRevision. "
-                    + "Import accepts Base64 PDF content, not multipart upload. Confirming does not publish automatically.";
+                    + "Import accepts Base64 PDF content, not multipart upload.";
         }
         String permission = switch (method) {
-            case "list", "draft", "versions", "version", "extraction" -> "list";
+            case "list", "draft", "versions", "version" -> "list";
             case "create", "cloneDraft" -> "create";
             case "publish", "validate" -> "publish";
             default -> "edit (GET requirements/weights uses list)";
         };
-        return "Requires HR and simrecrut:job:" + permission + ". Managed jobs only. "
+        return "Requires ADMIN and simrecrut:job:" + permission + ". Every administrator manages all jobs. "
                 + "Use the revision returned by each preceding write. Writes require Idempotency-Key; validation is read-only. "
-                + "Weights are fractions totalling exactly one. Published versions cannot be edited. "
-                + "HTTP 202 means queued, not complete: poll extraction-status, then reload the draft. "
-                + "V6 and a usable frozen rule are deployment prerequisites; extraction additionally needs the configured provider.";
+                + "Weights are fractions totalling exactly one. Published versions cannot be edited.";
     }
 
     private String errorDescription(int status) {
@@ -435,11 +392,5 @@ public class ApiDocumentationConfig {
             case 503 -> "Storage, rule configuration or external dependency is unavailable";
             default -> "Unexpected failure with a safe message";
         };
-    }
-
-    private Schema<?> reviewPage(OpenAPI api, Class<?> item) {
-        return new ObjectSchema().addProperty("items", new ArraySchema().items(model(api, item)))
-                .addProperty("total", new IntegerSchema().format("int64"))
-                .addProperty("page", new IntegerSchema()).addProperty("pageSize", new IntegerSchema());
     }
 }

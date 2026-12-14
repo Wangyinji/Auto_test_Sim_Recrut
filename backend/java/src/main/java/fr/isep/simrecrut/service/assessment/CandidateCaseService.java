@@ -8,9 +8,8 @@ import fr.isep.simrecrut.domain.assessment.CaseMatchingEngine;
 import fr.isep.simrecrut.entity.assessment.AssessmentCase;
 import fr.isep.simrecrut.entity.identity.AccountRole;
 import fr.isep.simrecrut.entity.job.JobVersion;
-import fr.isep.simrecrut.gateway.ml.CasePredictionGateway;
-import fr.isep.simrecrut.integration.deepseek.DeepSeekCvFactExtractionClient;
 import fr.isep.simrecrut.integration.pdf.CaseFileStore;
+import fr.isep.simrecrut.integration.pdf.LocalCvFactExtractor;
 import fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper;
 import fr.isep.simrecrut.mapper.assessment.CandidateCaseMapper.*;
 import fr.isep.simrecrut.mapper.identity.RoleMapper;
@@ -21,7 +20,6 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -29,8 +27,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-@Profile("!resume-workspace")
 public class CandidateCaseService {
+    private static final String SNAPSHOT_VERSION = "professional-facts-v1";
     private final CandidateCaseMapper db;
     private final RoleMapper roles;
     private final ObjectMapper json;
@@ -39,25 +37,19 @@ public class CandidateCaseService {
     private final CaseFileStore files;
     private final CaseConfiguration configuration;
     private final CaseMatchingEngine matching;
-    private final CasePredictionGateway predictions;
     private final TransactionTemplate tx;
     private final String protocolCode;
-    private fr.isep.simrecrut.integration.ml.CaseModelInputs modelInputs;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setModelInputs(fr.isep.simrecrut.integration.ml.CaseModelInputs inputs) { this.modelInputs = inputs; }
     private fr.isep.simrecrut.workspace.UserResumeServices resumes;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setResumes(fr.isep.simrecrut.workspace.UserResumeServices value) { this.resumes = value; }
-    @Value("${simrecrut.cases.objective-only:false}")
-    private boolean objectiveOnly;
 
     public CandidateCaseService(CandidateCaseMapper db, RoleMapper roles, ObjectMapper json, PublicIdGenerator ids,
             CaseFileStore files, CaseConfiguration configuration, CaseMatchingEngine matching,
-            CasePredictionGateway predictions, PlatformTransactionManager transactions,
+            PlatformTransactionManager transactions,
             @Value("${simrecrut.cases.protocol-version:}") String protocolCode) {
         this.db = db; this.roles = roles; this.json = json; this.ids = ids; this.files = files;
         this.caseJson = new CaseJson(json);
-        this.configuration = configuration; this.matching = matching; this.predictions = predictions;
+        this.configuration = configuration; this.matching = matching;
         this.tx = new TransactionTemplate(transactions); this.protocolCode = protocolCode;
     }
 
@@ -72,7 +64,7 @@ public class CandidateCaseService {
             AssessmentCase row = new AssessmentCase();
             row.publicId = ids.nextId(); row.candidateUserId = actor.userId(); row.jobVersionId = job.id;
             row.protocolVersionId = choices.get(0).id(); row.processingStatus = "AWAITING_UPLOAD";
-            row.humanStatus = "NOT_ASSIGNED"; row.privacyStatus = "ACTIVE"; row.cleanupStatus = "NONE";
+            row.privacyStatus = "ACTIVE"; row.cleanupStatus = "NONE";
             row.stage = "UPLOAD"; row.revisionNo = 1L; row.purgeAfter = now().plusHours(24);
             changed(db.insert(row));
             return new Applied(row, 201, action(row));
@@ -87,7 +79,7 @@ public class CandidateCaseService {
             Map<Long, JobVersion> jobs = new HashMap<>();
             return new CasePage(db.list(actor.userId(), (page - 1) * size, size).stream().map(row -> {
                 JobVersion job = jobs.computeIfAbsent(row.jobVersionId, ignoredId -> job(row));
-                return new CaseSummary(row.publicId, job.title, row.processingStatus, row.humanStatus,
+                return new CaseSummary(row.publicId, job.title, row.processingStatus,
                         row.createdAt, row.purgeAfter, job.versionNo, row.uploadedAt,
                         resultsAllowed && "AUTOMATED_COMPLETE".equals(row.processingStatus) ? historySummary(row) : null);
             }).toList(), db.count(actor.userId()), page, size);
@@ -98,15 +90,14 @@ public class CandidateCaseService {
     public CaseStatus status(AccountPrincipal actor, String id) {
         AssessmentCase row = owned(actor, db.find(validId(id)), false);
         String diagnostic = row.safeErrorCode == null ? null : switch (row.safeErrorCode) {
-            case DeepSeekCvFactExtractionClient.UNAVAILABLE -> "CV extraction is temporarily unavailable. Retry the extraction if available.";
-            case DeepSeekCvFactExtractionClient.NO_SOURCE -> "The professional sections could not be read. Start a new case with a clear, concise PDF.";
-            case DeepSeekCvFactExtractionClient.INVALID_DRAFT -> "The extracted facts could not be verified. Start a new case with a clearer PDF.";
+            case LocalCvFactExtractor.UNAVAILABLE -> "CV extraction is temporarily unavailable. Retry the extraction if available.";
+            case LocalCvFactExtractor.NO_SOURCE -> "The professional sections could not be read. Start a new case with a clear, concise PDF.";
+            case LocalCvFactExtractor.INVALID_DRAFT -> "The extracted facts could not be verified. Start a new case with a clearer PDF.";
             default -> "Processing failed. Use the permitted retry action.";
         };
         return new CaseStatus(id, row.processingStatus, row.stage, "FAILED_RETRYABLE".equals(row.processingStatus),
                 row.safeErrorCode, diagnostic,
-                row.cleanupStatus, row.updatedAt, row.confirmedAt, row.purgeAfter,
-                row.automatedStartedAt == null ? objectiveOnly : !row.hasPinnedModels());
+                row.cleanupStatus, row.updatedAt, row.confirmedAt, row.purgeAfter);
     }
 
     @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:case:upload')")
@@ -149,10 +140,6 @@ public class CandidateCaseService {
             draft = fr.isep.simrecrut.workspace.Facts.validate(draft);
             draft.put("extractionVersion", "library-cv");
             draft.putArray("confirmedAbsent");
-            if (bundle(row).protocol().dimensionCount() == 39) {
-                if (modelInputs == null) throw CaseException.dependency();
-                modelInputs.prepared(row, modelInputs.prepareWithoutPdf(draft.path("professional")));
-            }
             row.draftJson = draft.toString(); row.processingStatus = "REVIEW_REQUIRED"; row.stage = "REVIEW";
             row.uploadedAt = now(); save(row);
             return new Applied(row, 200, action(row));
@@ -175,40 +162,6 @@ public class CandidateCaseService {
         return mutation(actor, key, id, "EDIT", body, row -> {
             state(row, "REVIEW_REQUIRED"); revision(row, body.revision());
             row.draftJson = matching.draft(body.professional(), body.confirmedAbsent(), caseJson.read(row.draftJson)).toString();
-            if (modelInputs != null && bundle(row).protocol().dimensionCount() == 39) {
-                modelInputs.refresh(row, caseJson.read(row.draftJson).path("professional"));
-            }
-            save(row); return new Applied(row, 200, action(row));
-        });
-    }
-
-    @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:case:edit')")
-    public ResearchAttributes attributes(AccountPrincipal actor, String id) {
-        return tx.execute(ignored -> {
-            AssessmentCase row = owned(actor, db.find(validId(id)), false);
-            return new ResearchAttributes(id, row.revisionNo, db.attributes(row.id).stream()
-                    .map(a -> new ResearchAttribute(a.type(), a.value(), a.source(), a.confirmed())).toList(),
-                    bundle(row).schema().path("researchAttributes"));
-        });
-    }
-
-    @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:case:edit')")
-    public OperationResult<JsonNode> saveAttributes(AccountPrincipal actor, String id, String key, AttributesRequest body) {
-        return mutation(actor, key, id, "ATTRIBUTES", body, row -> {
-            state(row, "REVIEW_REQUIRED"); revision(row, body.revision());
-            JsonNode schema = bundle(row).schema().path("researchAttributes"); Set<String> seen = new HashSet<>();
-            for (AttributeInput value : body.attributes()) {
-                if (!schema.has(value.type()) || !seen.add(value.type())
-                        || !CaseConfiguration.contains(schema.path(value.type()), value.value())) {
-                    throw new IllegalArgumentException("Unsupported or duplicate research attribute.");
-                }
-            }
-            db.deleteAttributes(row.id);
-            for (String type : CaseConfiguration.types(bundle(row).schema())) {
-                String value = body.attributes().stream().filter(a -> a.type().equals(type))
-                        .map(AttributeInput::value).findFirst().orElse("UNKNOWN");
-                changed(db.insertAttribute(row.id, type, value));
-            }
             save(row); return new Applied(row, 200, action(row));
         });
     }
@@ -221,15 +174,7 @@ public class CandidateCaseService {
             JsonNode draft = caseJson.read(row.draftJson); CaseConfiguration.Bundle bundle = bundle(row);
             String referenceMonth = currentMonth();
             matching.calculate(draft, job(row), requirements(row), bundle, referenceMonth);
-            changed(db.insertSnapshot(row.id, bundle.protocol().schemaVersion(), draft.path("professional").toString()));
-            if (db.attributes(row.id).isEmpty()) for (String type : CaseConfiguration.types(bundle(row).schema())) {
-                changed(db.insertAttribute(row.id, type, "UNKNOWN"));
-            }
-            db.confirmAttributes(row.id);
-            if (bundle.protocol().dimensionCount() == 39) {
-                if (modelInputs == null) throw CaseException.dependency();
-                modelInputs.confirm(row);
-            }
+            changed(db.insertSnapshot(row.id, SNAPSHOT_VERSION, draft.path("professional").toString()));
             row.confirmedAbsentJson = draft.path("confirmedAbsent").toString(); row.draftJson = null;
             row.assessmentReferenceMonth = referenceMonth; row.confirmedAt = now(); row.purgeAfter = row.confirmedAt.plusDays(30);
             row.processingStatus = "CONFIRMED"; row.stage = "READY"; row.cleanupStatus = "PENDING";
@@ -243,13 +188,6 @@ public class CandidateCaseService {
             state(row, "CONFIRMED");
             CaseConfiguration.Bundle bundle = bundle(row);
             matching.calculate(snapshot(row), job(row), requirements(row), bundle, row.assessmentReferenceMonth);
-            if (!objectiveOnly) {
-                if (!predictions.available()) throw CaseException.dependency();
-                List<Model> models = db.activeModels(row.protocolVersionId);
-                Model neutral = selectModel(models, "NEUTRAL", bundle.protocol());
-                Model biased = selectModel(models, "BIASED", bundle.protocol());
-                row.neutralModelVersionId = neutral.id(); row.biasedModelVersionId = biased.id();
-            }
             row.processingStatus = "AUTOMATED_RUNNING"; row.stage = "MATCHING"; row.automatedStartedAt = now();
             save(row); enqueue(row, "CASE_ASSESS"); return new Applied(row, 202, action(row));
         });
@@ -260,9 +198,6 @@ public class CandidateCaseService {
         return mutation(actor, key, id, "RETRY", Map.of(), row -> {
             state(row, "FAILED_RETRYABLE");
             String type = row.confirmedAt == null ? "CASE_EXTRACT" : "CASE_ASSESS";
-            if (type.equals("CASE_ASSESS") && row.hasPinnedModels() && !predictions.available()) {
-                throw CaseException.dependency();
-            }
             if (db.requeue(id, type) != 1) throw CaseException.conflict();
             row.processingStatus = row.confirmedAt == null ? "EXTRACTING" : "AUTOMATED_RUNNING";
             row.safeErrorCode = null; save(row); return new Applied(row, 202, action(row));
@@ -270,27 +205,14 @@ public class CandidateCaseService {
     }
 
     @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:case:results')")
-    public FiveResults results(AccountPrincipal actor, String id) {
+    public CaseResult results(AccountPrincipal actor, String id) {
         return tx.execute(ignored -> {
             AssessmentCase row = owned(actor, db.find(validId(id)), false);
             if (row.confirmedAt == null) throw CaseException.conflict();
             JobVersion job = job(row);
-            JsonNode professional = saved(row, "PROFESSIONAL"), neutral = saved(row, "NEUTRAL"), biased = saved(row, "BIASED");
-            Map<String, HumanResult> humans = new LinkedHashMap<>();
-            humans.put("standard", new HumanResult("Not assigned", null, null));
-            humans.put("instructedBias", new HumanResult("Not assigned", null, null));
-            for (Human human : db.humans(row.id)) {
-                String slot = human.conditionType().equals("STANDARD") ? "standard" : "instructedBias";
-                boolean submitted = human.status().equals("SUBMITTED");
-                if (submitted && (!Set.of("Accept", "Reject").contains(human.decision()) || human.reason() == null
-                        || human.reason().isBlank() || human.reason().length() > 2000)) throw CaseException.dependency();
-                humans.put(slot, new HumanResult(submitted ? "Submitted" : "Pending",
-                        submitted ? human.decision() : null, submitted ? human.reason() : null));
-            }
-            return new FiveResults(id, row.processingStatus,
+            return new CaseResult(id, row.processingStatus,
                     new PublicJob(job.jobPublicId, job.publicId, job.versionNo, job.title),
-                    publicObjective(professional), publicMl(neutral, false, row), publicMl(biased, true, row),
-                    humans, new Privacy(row.purgeAfter, true));
+                    publicObjective(saved(row, "PROFESSIONAL")), new Privacy(row.purgeAfter, true));
         });
     }
 
@@ -299,27 +221,6 @@ public class CandidateCaseService {
         return mutation(actor, key, id, "DELETE", Map.of(), row -> {
             if (!"PURGING".equals(row.privacyStatus)) startPurge(row, "USER_REQUEST");
             return new Applied(row, 202, new DeleteResult(id, "PURGING"));
-        });
-    }
-
-    @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:case:edit')")
-    public JsonNode modelInputs(AccountPrincipal actor, String id) {
-        return tx.execute(ignored -> {
-            AssessmentCase row = owned(actor, db.lock(validId(id)), false); state(row, "REVIEW_REQUIRED");
-            if (bundle(row).protocol().dimensionCount() != 39 || modelInputs == null) throw CaseException.conflict();
-            ObjectNode view = modelInputs.preview(row);
-            view.put("revision", row.revisionNo);
-            return view;
-        });
-    }
-
-    @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:case:edit')")
-    public OperationResult<JsonNode> saveModelInputs(AccountPrincipal actor, String id, String key, ModelInputRequest body) {
-        return mutation(actor, key, id, "MODEL_INPUTS", body, row -> {
-            state(row, "REVIEW_REQUIRED"); revision(row, body.revision());
-            if (bundle(row).protocol().dimensionCount() != 39 || modelInputs == null) throw CaseException.conflict();
-            modelInputs.select(row, body);
-            save(row); return new Applied(row, 200, action(row));
         });
     }
 
@@ -348,24 +249,8 @@ public class CandidateCaseService {
         });
     }
 
-    @PreAuthorize("hasRole('CANDIDATE') and hasAuthority('simrecrut:case:edit')")
-    public OperationResult<JsonNode> grantResearch(AccountPrincipal actor, String id, String key, ResearchAccessRequest body) {
-        if (!Boolean.TRUE.equals(body.confirmed())) throw new IllegalArgumentException("Explicit research sharing confirmation is required.");
-        return mutation(actor, key, id, "RESEARCH_ACCESS", body, row -> {
-            if (row.confirmedAt == null) throw new IllegalArgumentException("Confirm the case before sharing it.");
-            Long recipient = db.researchRecipient(body.username().trim());
-            if (recipient == null || recipient == actor.userId()) {
-                throw new IllegalArgumentException("Choose an active, verified researcher account.");
-            }
-            db.grantResearch(row.id, recipient, actor.userId(), row.purgeAfter);
-            return new Applied(row, 200, json.createObjectNode().put("caseId", id)
-                    .put("username", body.username().trim()).put("status", "GRANTED")
-                    .put("expiresAt", row.purgeAfter.toString()));
-        });
-    }
-
     private void authorize(AccountPrincipal actor, String action) {
-        String permission = switch (action) { case "ATTRIBUTES", "EDIT", "MODEL_INPUTS", "RESEARCH_ACCESS" -> "edit"; case "RETRY" -> "run";
+        String permission = switch (action) { case "RETRY" -> "run";
             case "FROM_RESUME" -> "upload";
             default -> action.toLowerCase(Locale.ROOT); };
         if (actor == null || db.lockActor(actor.userId(), actor.securityVersion()) == null
@@ -383,7 +268,7 @@ public class CandidateCaseService {
     }
     private void startPurge(AssessmentCase row, String reason) {
         row.privacyStatus = "PURGING"; row.draftJson = null; row.cleanupStatus = "PENDING"; row.deletionReason = reason;
-        db.cancelTasks(row.publicId); db.cancelReviews(row.id); save(row); enqueue(row, "CASE_PURGE");
+        db.cancelTasks(row.publicId); save(row); enqueue(row, "CASE_PURGE");
     }
     private CaseConfiguration.Bundle bundle(AssessmentCase row) { return configuration.load(job(row), db.protocol(row.protocolVersionId)); }
     private JobVersion job(AssessmentCase row) {
@@ -398,21 +283,10 @@ public class CandidateCaseService {
     }
     private JsonNode historySummary(AssessmentCase row) {
         ObjectNode summary = json.createObjectNode();
-        String[] methods = {"PROFESSIONAL", "NEUTRAL", "BIASED"};
-        String[] fields = {"objective", "neutral", "biased"};
-        for (int index = 0; index < methods.length; index++) {
-            JsonNode result = saved(row, methods[index]);
-            JsonNode score = result == null ? null : result.get(index == 0 ? "displayScore" : "acceptanceScore");
-            if (score != null && score.isNumber() && Double.isFinite(score.asDouble())
-                    && score.asDouble() >= 0 && score.asDouble() <= (index == 0 ? 100 : 1)) summary.set(fields[index], score);
-        }
-        summary.put("standardHuman", "Not assigned").put("instructedBiasHuman", "Not assigned");
-        for (Human human : db.humans(row.id)) {
-            String value = "SUBMITTED".equals(human.status())
-                    ? (("Accept".equals(human.decision()) || "Reject".equals(human.decision())) && human.reason() != null
-                        && !human.reason().isBlank() ? human.decision() : "Unavailable") : "Pending";
-            summary.put("STANDARD".equals(human.conditionType()) ? "standardHuman" : "instructedBiasHuman", value);
-        }
+        JsonNode result = saved(row, "PROFESSIONAL");
+        JsonNode score = result == null ? null : result.get("displayScore");
+        if (score != null && score.isNumber() && Double.isFinite(score.asDouble())
+                && score.asDouble() >= 0 && score.asDouble() <= 100) summary.set("objective", score);
         return summary;
     }
     private JsonNode saved(AssessmentCase row, String method) {
@@ -423,22 +297,6 @@ public class CandidateCaseService {
         ObjectNode data = json.createObjectNode();
         for (String field : List.of("score", "displayScore", "decision", "strengths", "gaps")) data.set(field, result.path(field));
         return data;
-    }
-    private JsonNode publicMl(JsonNode result, boolean biased, AssessmentCase row) {
-        if (result == null) return null;
-        ObjectNode data = json.createObjectNode(); data.set("acceptanceScore", result.path("acceptanceScore"));
-        data.set("decision", result.path("decision"));
-        if (biased) {
-            ObjectNode values = data.putObject("attributeSummary");
-            db.attributes(row.id).forEach(a -> values.put(a.type(), a.value()));
-        }
-        return data;
-    }
-    private Model selectModel(List<Model> models, String type, Protocol protocol) {
-        List<Model> selected = models.stream().filter(m -> m.modelType().equals(type)
-                && m.featureSchemaVersionId() == protocol.featureSchemaVersionId()
-                && m.protocolVersionId() == protocol.id() && "ACTIVE".equals(m.status())).toList();
-        if (selected.size() != 1) throw CaseException.dependency(); return selected.get(0);
     }
     private void save(AssessmentCase row) { changed(db.update(row)); row.revisionNo++; }
     private void enqueue(AssessmentCase row, String type) { changed(db.enqueue(ids.nextId(), row.publicId, type)); }

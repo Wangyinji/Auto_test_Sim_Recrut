@@ -2,45 +2,30 @@ package fr.isep.simrecrut.workspace;
 
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
-import com.sun.jna.platform.win32.Crypt32Util;
-import jakarta.annotation.PreDestroy;
-import java.awt.Graphics2D;
-import java.awt.image.BufferedImage;
 import java.io.*;
-import java.nio.charset.*;
 import java.nio.file.*;
-import java.security.KeyStore;
 import java.security.MessageDigest;
-import java.security.cert.*;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.regex.*;
-import javax.imageio.ImageIO;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.rendering.*;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
 import fr.isep.simrecrut.service.resume.ResumeException;
 
-@Service
-@org.springframework.context.annotation.Profile("resume-workspace")
 public class ResumeService {
   final Path data;
   final ObjectMapper json = Facts.JSON;
   final Set<String> processing = ConcurrentHashMap.newKeySet();
   final Map<String, Future<?>> tasks = new ConcurrentHashMap<>();
   final ExecutorService executor = Executors.newFixedThreadPool(2);
-  static final Set<String> VISUAL = Set.of(".pdf", ".png", ".jpg", ".jpeg", ".webp");
-  static final String SCHEMA = "simrecrut-professional-v1", PROMPT = "deepseek-cv-v1";
+  static final String VERSION = "local-rules-v3";
 
   Clock clock = Clock.systemUTC();
 
   /**
-   * Extract reviewable facts from a PDF with the DeepSeek client used by simulations, so library CVs
-   * carry the same catalogue codes. UserResumeServices supplies the configured extraction.
+   * Extract reviewable facts from a PDF on this machine. UserResumeServices supplies the extractor
+   * and the catalogue codes used by the matching rule.
    */
   ObjectNode extractFacts(byte[] pdf) throws Exception {
     throw new ResumeException(ResumeException.Reason.UNAVAILABLE, "CV extraction is not configured.");
@@ -48,11 +33,6 @@ public class ResumeService {
 
   String now() {
     return clock.instant().toString();
-  }
-
-  @Autowired
-  public ResumeService() throws Exception {
-    this(Path.of(System.getenv().getOrDefault("SIMRECRUT_DATA_DIR", "local-data")));
   }
 
   ResumeService(Path directory) throws Exception {
@@ -93,7 +73,6 @@ public class ResumeService {
     }
   }
 
-  @PreDestroy
   public void shutdown() {
     executor.shutdownNow();
   }
@@ -132,7 +111,7 @@ public class ResumeService {
   List<ObjectNode> list() throws SQLException {
     List<ObjectNode> rows = query(
         "SELECT"
-            + " id,filename,display_name,extension,bytes,pages,status,confirmed,revision,cloud_revision,created_at,updated_at,error,temporary_original,expires_at,confirmed_at"
+            + " id,filename,display_name,extension,bytes,pages,status,confirmed,revision,created_at,updated_at,error,temporary_original,expires_at,confirmed_at"
             + " FROM resumes WHERE status<>'PURGING' AND (expires_at IS NULL OR expires_at>?) ORDER BY created_at DESC", now());
     for (ObjectNode item : rows) item.put("originalAvailable", originalAvailable(item));
     return rows;
@@ -178,133 +157,6 @@ public class ResumeService {
     Map<String, Object> out = new LinkedHashMap<>();
     for (int i = 0; i < pairs.length; i += 2) out.put((String) pairs[i], pairs[i + 1]);
     return out;
-  }
-
-  Map<String, String> settings() throws Exception {
-    Path p = data.resolve("settings.dpapi");
-    if (!Files.exists(p)) return new HashMap<>();
-    byte[] clear = Crypt32Util.cryptUnprotectData(Files.readAllBytes(p));
-    try {
-      return json.readValue(
-          clear, json.getTypeFactory().constructMapType(HashMap.class, String.class, String.class));
-    } finally {
-      Arrays.fill(clear, (byte) 0);
-    }
-  }
-
-  ObjectNode publicSettings() throws Exception {
-    return publicSettings(settings());
-  }
-
-  ObjectNode publicSettings(Map<String, String> cfg) {
-    ObjectNode out = json.createObjectNode();
-    for (String k : List.of("host", "port", "user", "database", "caPem"))
-      out.put(k, cfg.getOrDefault(k, ""));
-    out.put("hasPassword", !cfg.getOrDefault("password", "").isBlank());
-    out.put("localFolder", data.resolve("originals").toString());
-    out.put("schemaVersion", SCHEMA);
-    return out;
-  }
-
-  synchronized ObjectNode saveSettings(JsonNode body) throws Exception {
-    Set<String> allowed =
-        Set.of("host", "port", "user", "password", "database", "caPem");
-    Facts.keys(body, allowed);
-    Map<String, String> cfg = settings();
-    body.fields()
-        .forEachRemaining(
-            e -> {
-              String value = e.getValue().asText().trim();
-              if (!e.getKey().equals("password") || !value.isBlank())
-                cfg.put(e.getKey(), value);
-            });
-    cfg.putIfAbsent("port", "25060");
-    cfg.putIfAbsent("database", "defaultdb");
-    Facts.require(
-        cfg.getOrDefault("host", "").isEmpty() || cfg.get("host").matches("[A-Za-z0-9.-]+"),
-        "Enter a hostname without a URL or path.");
-    int port = Integer.parseInt(cfg.get("port"));
-    Facts.require(port >= 1 && port <= 65535, "Invalid database port.");
-    Facts.require(cfg.get("database").matches("[A-Za-z0-9_-]{1,64}"), "Invalid database name.");
-    if (!cfg.getOrDefault("caPem", "").isBlank()) certificates(cfg.get("caPem"));
-    byte[] clear = json.writeValueAsBytes(cfg);
-    try {
-      Files.write(data.resolve("settings.tmp"), Crypt32Util.cryptProtectData(clear));
-      Files.move(
-          data.resolve("settings.tmp"),
-          data.resolve("settings.dpapi"),
-          StandardCopyOption.REPLACE_EXISTING);
-    } finally {
-      Arrays.fill(clear, (byte) 0);
-    }
-    return publicSettings(cfg);
-  }
-
-  static Collection<? extends Certificate> certificates(String pem) throws Exception {
-    return CertificateFactory.getInstance("X.509")
-        .generateCertificates(new ByteArrayInputStream(pem.getBytes(StandardCharsets.US_ASCII)));
-  }
-
-  Connection cloud() throws Exception {
-    Map<String, String> cfg = settings();
-    for (String k : List.of("host", "port", "user", "password", "database", "caPem"))
-      Facts.require(
-          !cfg.getOrDefault(k, "").isBlank(),
-          "Configure all Aiven connection fields and the CA certificate first.");
-    KeyStore ks = KeyStore.getInstance("JKS");
-    ks.load(null, null);
-    int i = 0;
-    for (Certificate cert : certificates(cfg.get("caPem")))
-      ks.setCertificateEntry("ca-" + (i++), cert);
-    Facts.require(i > 0, "No CA certificate found.");
-    Path trust = Files.createTempFile(data, "aiven-trust-", ".jks");
-    String pass = UUID.randomUUID().toString();
-    try {
-      try (OutputStream out = Files.newOutputStream(trust)) {
-        ks.store(out, pass.toCharArray());
-      }
-      Properties p = new Properties();
-      p.setProperty("user", cfg.get("user"));
-      p.setProperty("password", cfg.get("password"));
-      p.setProperty("sslMode", "VERIFY_IDENTITY");
-      p.setProperty("trustCertificateKeyStoreUrl", trust.toUri().toString());
-      p.setProperty("trustCertificateKeyStorePassword", pass);
-      p.setProperty("trustCertificateKeyStoreType", "JKS");
-      p.setProperty("fallbackToSystemTrustStore", "false");
-      p.setProperty("connectTimeout", "10000");
-      p.setProperty("socketTimeout", "20000");
-      p.setProperty("connectionTimeZone", "UTC");
-      return DriverManager.getConnection(
-          "jdbc:mysql://" + cfg.get("host") + ":" + cfg.get("port") + "/" + cfg.get("database"), p);
-    } finally {
-      Files.deleteIfExists(trust);
-    }
-  }
-
-  Object testCloud() throws Exception {
-    try (Connection c = cloud();
-        Statement s = c.createStatement();
-        ResultSet r = s.executeQuery("SELECT VERSION(),DATABASE()")) {
-      r.next();
-      return Map.of("connected", true, "version", r.getString(1), "database", r.getString(2));
-    }
-  }
-
-  static String redact(String text) {
-    String out =
-        text.replaceAll("[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}", "[EMAIL]")
-            .replaceAll("https?://\\S+|www\\.\\S+", "[LINK]")
-            .replaceAll(
-                "(?im)^(?:\u59d3\u540d|name|nom|\u7535\u8bdd|\u8054\u7cfb\u65b9\u5f0f|\u5730\u5740|address|\u51fa\u751f\u65e5\u671f|date of"
-                    + " birth|\u6027\u522b|gender|\u6c11\u65cf|ethnicity)\\s*[:：].*$",
-                "[IDENTIFIER REMOVED]");
-    Matcher m = Pattern.compile("(?<!\\w)(?:\\+?\\d[\\d ().-]{7,}\\d)(?!\\w)").matcher(out);
-    return m.replaceAll(
-        match ->
-            Pattern.compile("\\d{4}-(?:0[1-9]|1[0-2])").matcher(match.group()).find()
-                    || match.group().replaceAll("\\D", "").length() < 9
-                ? Matcher.quoteReplacement(match.group())
-                : "[PHONE]");
   }
 
   synchronized Object importFile(JsonNode body) throws Exception {
@@ -381,57 +233,6 @@ public class ResumeService {
     return Map.of("id", id, "displayName", value);
   }
 
-  List<byte[]> images(ObjectNode r, Integer only) throws Exception {
-    Path file =
-        data.resolve("originals").resolve(r.get("id").asText() + r.get("extension").asText());
-    List<byte[]> out = new ArrayList<>();
-    if (r.get("extension").asText().equals(".pdf")) {
-      try (PDDocument pdf = Loader.loadPDF(file.toFile())) {
-        PDFRenderer renderer = new PDFRenderer(pdf);
-        for (int i = 0; i < pdf.getNumberOfPages(); i++)
-          if (only == null || only == i + 1) {
-            BufferedImage image = renderer.renderImageWithDPI(i, 150, ImageType.RGB);
-            out.add(jpeg(image));
-          }
-      }
-    } else {
-      BufferedImage src = ImageIO.read(file.toFile());
-      Facts.require(src != null, "Invalid image.");
-      double scale = Math.min(1.0, 2200.0 / Math.max(src.getWidth(), src.getHeight()));
-      BufferedImage dest =
-          new BufferedImage(
-              (int) (src.getWidth() * scale),
-              (int) (src.getHeight() * scale),
-              BufferedImage.TYPE_INT_RGB);
-      Graphics2D g = dest.createGraphics();
-      g.setColor(java.awt.Color.WHITE);
-      g.fillRect(0, 0, dest.getWidth(), dest.getHeight());
-      g.drawImage(src, 0, 0, dest.getWidth(), dest.getHeight(), null);
-      g.dispose();
-      out.add(jpeg(dest));
-    }
-    Facts.require(
-        out.stream().mapToLong(b -> b.length).sum() <= 32L * 1024 * 1024,
-        "Rendered images are too large. Split the PDF.");
-    return out;
-  }
-
-  static byte[] jpeg(BufferedImage img) throws IOException {
-    ByteArrayOutputStream b = new ByteArrayOutputStream();
-    ImageIO.write(img, "jpeg", b);
-    return b.toByteArray();
-  }
-
-  byte[] page(String id, int number) throws Exception {
-    ObjectNode r = row(id);
-    Facts.require(
-        VISUAL.contains(r.path("extension").asText())
-            && number >= 1
-            && number <= r.path("pages").asInt(1),
-        "Page not found.");
-    return images(r, number).get(0);
-  }
-
   synchronized Object save(String id, JsonNode body) throws Exception {
     ObjectNode r = row(id);
     requireState(
@@ -473,19 +274,18 @@ public class ResumeService {
     ObjectNode row=row(id);
     requireState(Set.of("UPLOADED", "REVIEW_REQUIRED", "FAILED").contains(row.path("status").asText()), "Extraction cannot start in the current state.");
     requireState(row.path("confirmed").asInt() == 0, "Confirmed facts are immutable.");
-    requireState(originalAvailable(row), "The temporary original was removed after cloud confirmation.");
+    requireState(originalAvailable(row), "The temporary original was removed after confirmation.");
     requireState(!processing.contains(id),"The resume is being processed.");
-    patch(id,fields("status","EXTRACTING","confirmed",0,"revision",row.path("revision").asInt()+1,"error",null,"model_name",PROMPT));
+    patch(id,fields("status","EXTRACTING","confirmed",0,"revision",row.path("revision").asInt()+1,"error",null,"model_name",VERSION));
     processing.add(id);
     FutureTask<Void> task = new FutureTask<>(()->{
       try {
         ObjectNode draft = extractFacts(Files.readAllBytes(originalPath(row)));
-        String version = draft.path("extractionVersion").asText(PROMPT);
+        String version = draft.path("extractionVersion").asText(VERSION);
         draft = Facts.validate(draft.without("extractionVersion"));
-        String text = row.path("redacted_text").asText();
         synchronized (this) {
           row(id); // Recheck retention before an asynchronous task writes its result.
-          patch(id,fields("redacted_text",redact(text),"draft",draft.toString(),"status","REVIEW_REQUIRED","confirmed",0,"error",null,"model_name",version));
+          patch(id,fields("draft",draft.toString(),"status","REVIEW_REQUIRED","confirmed",0,"error",null,"model_name",version));
         }
       } catch(Exception e) {
         try { synchronized (this) { row(id); patch(id,fields("status","FAILED","error",e instanceof IllegalArgumentException || e instanceof ResumeException || e instanceof fr.isep.simrecrut.service.assessment.CaseException || e instanceof fr.isep.simrecrut.service.job.JobException?e.getMessage():"CV extraction failed. Retry later or upload another PDF.")); } } catch(Exception ignored){}
@@ -496,89 +296,12 @@ public class ResumeService {
     return Map.of("processing",true);
   }
 
-  static final String DDL =
-      "CREATE TABLE IF NOT EXISTS sim_cv_cleaned(resume_id CHAR(32) CHARACTER SET ascii NOT"
-          + " NULL,revision INT NOT NULL,source_sha256 CHAR(64) CHARACTER SET ascii NOT"
-          + " NULL,schema_version VARCHAR(64) NOT NULL,prompt_version VARCHAR(64) NOT"
-          + " NULL,model_name VARCHAR(100) NOT NULL,professional_json JSON NOT NULL,warnings_json"
-          + " JSON NOT NULL,assessment_reference_month CHAR(7) NOT NULL,confirmed_at DATETIME(3)"
-          + " NOT NULL,uploaded_at DATETIME(3) NOT NULL,PRIMARY KEY(resume_id,revision))"
-          + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
-
-  synchronized Object upload(String id) throws Exception {
-    ObjectNode r = row(id);
-    requireState(
-        !processing.contains(id) && r.path("confirmed").asInt() == 1,
-        "Save and confirm the structured data first.");
-    ObjectNode d = Facts.validate(json.readTree(r.path("draft").asText()));
-    // Persist intent before the remote commit so crash recovery can remove an orphaned publication.
-    patch(id, fields("publication_attempted", 1));
-    try (Connection c = cloud()) {
-      c.setAutoCommit(false);
-      try (Statement s = c.createStatement()) {
-        s.execute(DDL);
-      }
-      Facts.require(!expired(r), "This resume expired before publication could finish.");
-      try (PreparedStatement s =
-          c.prepareStatement(
-              "INSERT INTO"
-                  + " sim_cv_cleaned(resume_id,revision,source_sha256,schema_version,prompt_version,model_name,professional_json,warnings_json,assessment_reference_month,confirmed_at,uploaded_at)"
-                  + " VALUES(?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE"
-                  + " resume_id=VALUES(resume_id)")) {
-        Object[] args = {
-          id,
-          r.path("revision").asInt(),
-          r.path("sha256").asText(),
-          SCHEMA,
-          PROMPT,
-          r.path("model_name").asText(),
-          publishedProfessional(d).toString(),
-          d.get("warnings").toString(),
-          r.path("reference_month").asText(),
-          Timestamp.from(Instant.parse(r.path("confirmed_at").asText(r.path("updated_at").asText()))),
-          Timestamp.from(Instant.now())
-        };
-        for (int i = 0; i < args.length; i++) s.setObject(i + 1, args[i]);
-        s.executeUpdate();
-      }
-      if (expired(r)) { c.rollback(); throw new IllegalArgumentException("This resume expired before publication could finish."); }
-      c.commit();
-    }
-    patch(id, fields("cloud_revision", r.path("revision").asInt()));
-    boolean removed = cleanupOriginal(id);
-    return Map.of("uploaded", true, "revision", r.path("revision").asInt(),
-        "table", "sim_cv_cleaned", "originalRemoved", removed);
-
-  }
-  /** The research table receives reviewed professional facts, never the personal header or photo. */
-  static JsonNode publishedProfessional(ObjectNode draft) {
-    ObjectNode professional = draft.get("professional").deepCopy();
-    professional.remove("personal");
-    return professional;
-  }
-
   Path originalPath(ObjectNode row) {
     return data.resolve("originals").resolve(row.path("id").asText() + row.path("extension").asText());
   }
 
   boolean originalAvailable(ObjectNode row) {
     return Files.isRegularFile(originalPath(row));
-  }
-
-  synchronized boolean cleanupOriginal(String id) throws Exception {
-    ObjectNode row = row(id);
-    // Existing library records predate the temporary-storage policy and are preserved.
-    if (row.path("temporary_original").asInt() != 1) return false;
-    requireState(row.path("cloud_revision").asInt(-1) == row.path("revision").asInt(),
-        "Upload the confirmed version successfully before deleting its original.");
-    try {
-      Files.deleteIfExists(originalPath(row));
-      patch(id, fields("original_text", "", "redacted_text", "", "error", null));
-      return true;
-    } catch (IOException ex) {
-      patch(id, fields("error", "Cloud upload succeeded. Temporary-file cleanup pending; retry cleanup."));
-      return false;
-    }
   }
 
   /** The reviewed facts replace the PDF: delete the temporary original as soon as they are confirmed. */
@@ -594,7 +317,7 @@ public class ResumeService {
     }
   }
 
-  /** Block access before deleting original files and every published revision. */
+  /** Block access before deleting original files. */
   synchronized Object delete(String id) throws Exception {
     storedRow(id);
     patch(id, fields("status", "PURGING", "deletion_reason", "USER_REQUEST"));
@@ -606,13 +329,6 @@ public class ResumeService {
     ObjectNode record = storedRow(id);
     if (processing.contains(id)) return Map.of("deleted", false, "pending", true);
     try {
-      if (record.hasNonNull("cloud_revision") || record.path("publication_attempted").asInt() == 1) {
-        try (Connection connection = cloud(); PreparedStatement statement = connection.prepareStatement("DELETE FROM sim_cv_cleaned WHERE resume_id=?")) {
-          statement.setString(1, id); statement.executeUpdate();
-        } catch (SQLException missingTable) {
-          if (missingTable.getErrorCode() != 1146) throw missingTable;
-        }
-      }
       Files.deleteIfExists(originalPath(record));
       try (Connection connection = db()) {
         connection.setAutoCommit(false);
@@ -639,8 +355,7 @@ public class ResumeService {
         if (!record.path("status").asText().equals("PURGING")) patch(id, fields("status", "PURGING", "deletion_reason", "EXPIRED"));
         cancel(id);
         purge(id);
-      } else if (record.path("confirmed").asInt() == 1 && record.path("cloud_revision").asInt(-1) == record.path("revision").asInt()) cleanupOriginal(id);
-      else if (record.path("confirmed").asInt() == 1 && originalAvailable(record)) removeConfirmedOriginal(id);
+      } else if (record.path("confirmed").asInt() == 1 && originalAvailable(record)) removeConfirmedOriginal(id);
     }
   }
 
@@ -649,9 +364,6 @@ public class ResumeService {
     if (task != null) task.cancel(true);
     processing.remove(id);
   }
-
-  @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 60000, initialDelay = 10000)
-  public void sweepLocalWorkspace() throws Exception { sweep(); }
 
   private static void requireState(boolean valid, String message) {
     if (!valid) throw new ResumeException(ResumeException.Reason.CONFLICT, message);

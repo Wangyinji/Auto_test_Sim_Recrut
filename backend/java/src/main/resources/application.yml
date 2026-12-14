@@ -38,13 +38,13 @@ spring:
     time-zone: UTC
   mail:
     host: ${SMTP_HOST:localhost}
-    port: ${SMTP_PORT:587}
+    port: ${SMTP_PORT:11026}
     username: ${SMTP_USERNAME:}
     password: ${SMTP_PASSWORD:}
     properties:
-      mail.smtp.auth: ${SMTP_AUTH:true}
-      mail.smtp.starttls.enable: ${SMTP_STARTTLS:true}
-      mail.smtp.starttls.required: ${SMTP_STARTTLS:true}
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.starttls.required: ${SMTP_STARTTLS:false}
       # The server has already accepted the message before the connection closes.
       mail.smtp.quitwait: false
       mail.smtp.connectiontimeout: 5000
@@ -82,7 +82,7 @@ springdoc:
     - group: resumes
       paths-to-match: /api/v1/resumes, /api/v1/resumes/**
     - group: jobs
-      paths-to-match: /api/v1/hr/jobs, /api/v1/hr/jobs/**, /api/v1/candidate/jobs, /api/v1/candidate/jobs/**
+      paths-to-match: /api/v1/admin/jobs, /api/v1/admin/jobs/**, /api/v1/candidate/jobs, /api/v1/candidate/jobs/**
 
 mybatis:
   mapper-locations: classpath*:mapper/**/*.xml
@@ -114,34 +114,15 @@ simrecrut:
   resumes:
     directory: ${SIMRECRUT_DATA_DIR:runtime/resumes}
   cases:
-    protocol-version: ${CASE_PROTOCOL_VERSION:}
-    objective-only: ${CASE_OBJECTIVE_ONLY:false}
+    protocol-version: ${CASE_PROTOCOL_VERSION:rules-only-v1}
   jobs:
-    matching-rule-version: ${JOB_MATCHING_RULE_VERSION:}
+    matching-rule-version: ${JOB_MATCHING_RULE_VERSION:objective-curated-v8-online-v1}
     rule-root: ${JOB_RULE_ROOT:model_artifacts/rules}
-    extraction-model: ${JOB_EXTRACTION_MODEL:deepseek-chat}
   mail:
     enabled: ${SMTP_ENABLED:false}
-    from: ${SMTP_FROM:}
-  ml:
-    neutral-path: ${ML_NEUTRAL_PATH:}
-    biased-path: ${ML_BIASED_PATH:}
-    base-url: ${ML_BASE_URL:}
-    internal-token: ${ML_INTERNAL_TOKEN:}
-    connect-timeout: 2s
-    read-timeout: 10s
-  extraction:
-    deepseek:
-      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
-      api-key: ${DEEPSEEK_API_KEY:}
-    cv:
-      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
-      api-key: ${CV_DEEPSEEK_API_KEY:${DEEPSEEK_API_KEY:}}
-      model: ${DEEPSEEK_MODEL:deepseek-flash}
+    from: ${SMTP_FROM:no-reply@simrecrut.test}
   storage:
     case-workspace: ${CASE_WORKSPACE_PATH:runtime/cases}
-    model-artifacts: ${MODEL_ARTIFACTS_PATH:model_artifacts}
-    model-inputs: ${MODEL_INPUTS_PATH:runtime/model-inputs}
   registration:
     code-ttl: 10m
     resend-cooldown: 60s

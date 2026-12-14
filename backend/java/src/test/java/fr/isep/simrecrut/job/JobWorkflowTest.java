@@ -27,7 +27,6 @@ class JobWorkflowTest {
     final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     final JobMapper db = mock(JobMapper.class);
     final JobRules rules = mock(JobRules.class);
-    final JobRequirementExtractor extractor = mock(JobRequirementExtractor.class);
     final Map<Long, JobVersion> rows = new LinkedHashMap<>();
     final Map<Long, List<String>> requirements = new HashMap<>();
     final Map<String, Map<String, Object>> receipts = new HashMap<>();
@@ -35,7 +34,6 @@ class JobWorkflowTest {
             0, Instant.now().plusSeconds(3600));
     JobService jobs;
     long sequence = 0;
-    Runnable worker;
 
     @BeforeEach void setup() {
         PlatformTransactionManager transactions = new AbstractPlatformTransactionManager() {
@@ -44,8 +42,8 @@ class JobWorkflowTest {
             protected void doCommit(DefaultTransactionStatus status) { }
             protected void doRollback(DefaultTransactionStatus status) { }
         };
-        jobs = new JobService(db, json, new PublicIdGenerator(), rules, extractor, transactions, "RULE_1");
-        login("HR", "list", "create", "edit", "publish");
+        jobs = new JobService(db, json, new PublicIdGenerator(), rules, transactions, "RULE_1");
+        login("ADMIN", "list", "create", "edit", "publish");
         when(db.lockActor(1)).thenReturn(1L);
         when(db.rule("RULE_1")).thenAnswer(i -> {
             JobVersion row = new JobVersion(); row.matchingRuleVersionId = 1L;
@@ -58,8 +56,8 @@ class JobWorkflowTest {
             JobVersion row = i.getArgument(0); row.id = ++sequence;
             rows.put(row.id, copy(row)); requirements.put(row.id, new ArrayList<>()); return null;
         }).when(db).insertVersion(any());
-        when(db.lockJob(anyString(), anyLong())).thenAnswer(i -> rows.values().stream()
-                .filter(r -> r.jobPublicId.equals(i.getArgument(0)) && r.ownerUserId.equals(i.getArgument(1)))
+        when(db.lockJob(anyString())).thenAnswer(i -> rows.values().stream()
+                .filter(r -> r.jobPublicId.equals(i.getArgument(0)))
                 .map(r -> r.jobId).findFirst().orElse(null));
         when(db.draft(anyString())).thenAnswer(i -> rows.values().stream()
                 .filter(r -> r.jobPublicId.equals(i.getArgument(0)) && r.status.equals("DRAFT"))
@@ -92,7 +90,6 @@ class JobWorkflowTest {
             receipts.put(i.getArgument(1), Map.of("requestHash", i.getArgument(2), "jobPublicId", i.getArgument(3),
                     "responseJson", i.getArgument(4))); return null;
         }).when(db).insertReceipt(anyLong(), anyString(), anyString(), anyString(), anyString());
-        doAnswer(i -> { worker = i.getArgument(0); return null; }).when(extractor).submit(any());
     }
 
     @AfterEach void clearSecurity() { SecurityContextHolder.clearContext(); }
@@ -118,13 +115,15 @@ class JobWorkflowTest {
                 new CreateRequest("Changed", "Java required"))).status());
     }
 
-    @Test void staleEditsAndForeignOwnershipFail() {
+    @Test void staleEditsFailAndEveryAdministratorManagesTheJob() {
         JsonNode created = create(); String id = created.path("jobId").asText();
         jobs.update(actor, id, key(), new UpdateRequest("New", "Java required", 1L));
         assertEquals(409, assertThrows(JobException.class, () -> jobs.update(actor, id, key(),
                 new UpdateRequest("Old", "Java required", 1L))).status());
-        AccountPrincipal foreign = new AccountPrincipal(2, actor.publicId(), actor.sessionId(), 0, actor.expiresAt());
-        assertEquals(404, assertThrows(JobException.class, () -> jobs.detail(foreign, id, false)).status());
+        AccountPrincipal colleague = new AccountPrincipal(2, actor.publicId(), actor.sessionId(), 0, actor.expiresAt());
+        assertEquals("New", jobs.detail(colleague, id, false).path("title").asText());
+        assertEquals(404, assertThrows(JobException.class,
+                () -> jobs.detail(actor, "01ZZZZZZZZZZZZZZZZZZZZZZZZ", false)).status());
     }
 
     @Test void publicationIsImmutableAndCandidateProjectionOmitsPrivateRequirements() throws Exception {
@@ -143,7 +142,7 @@ class JobWorkflowTest {
         JsonNode visible = jobs.detail(actor, id, true);
         assertEquals("Original title", visible.path("title").asText());
         assertTrue(visible.path("requirements").isEmpty());
-        for (String field : List.of("weights", "matchingRuleVersion", "ownerUserId", "configPath", "revision")) {
+        for (String field : List.of("weights", "matchingRuleVersion", "configPath", "revision")) {
             assertFalse(visible.has(field), field);
         }
     }
@@ -163,34 +162,10 @@ class JobWorkflowTest {
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO))));
     }
 
-    @Test void extractionIsQueuedAfterCommitAndOldWorkerCannotOverwriteNewLease() throws Exception {
-        JsonNode created = create(); String id = created.path("jobId").asText();
-        when(extractor.extract(anyString(), any())).thenReturn(List.of());
-        JsonNode accepted = jobs.extract(actor, id, key());
-        assertEquals("RUNNING", accepted.path("status").asText());
-        assertNotNull(worker);
-        JobVersion stored = rows.values().iterator().next();
-        stored.extractionToken = UUID.randomUUID().toString();
-        worker.run();
-        assertEquals("RUNNING", stored.extractionStatus);
-        assertEquals(2L, rows.values().iterator().next().revisionNo);
-    }
-
-    @Test void extractionFailureIsVisibleAndDraftCanBeRetried() throws Exception {
-        JsonNode created = create(); String id = created.path("jobId").asText();
-        when(extractor.extract(anyString(), any())).thenThrow(new IllegalStateException("Private provider error"));
-        jobs.extract(actor, id, key()); worker.run();
-        JsonNode status = jobs.extractionStatus(actor, id);
-        assertEquals("FAILED_RETRYABLE", status.path("status").asText());
-        assertFalse(status.toString().contains("Private provider error"));
-        jobs.extract(actor, id, key());
-        assertEquals("RUNNING", rows.values().iterator().next().extractionStatus);
-    }
-
     @Test void roleAndActionPermissionAreBothRequired() {
-        login("HR", "list");
+        login("ADMIN", "list");
         assertThrows(AccessDeniedException.class, this::create);
-        login("ADMIN", "create");
+        login("CANDIDATE", "create");
         assertThrows(AccessDeniedException.class, this::create);
         verify(db, never()).insertJob(any());
     }

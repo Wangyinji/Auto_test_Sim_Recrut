@@ -65,24 +65,24 @@ class AdminAccountServiceTest {
     @Test void createsUnverifiedAccountWithoutExposingGeneratedCredential() throws Exception {
         when(encoder.encode(anyString())).thenReturn("private-hash");
         when(accounts.insert(any())).thenAnswer(call -> { ((UserAccount) call.getArgument(0)).setId(3L); return 1; });
-        when(roles.findByUserId(3)).thenReturn(List.of(role(AccountRole.RESEARCHER)));
-        UserView created = service.create(actor, new CreateUserRequest(" Research_1 ", "ONE@example.org",
-                List.of(AccountRole.RESEARCHER)));
-        assertEquals("research_1", created.username());
+        when(roles.findByUserId(3)).thenReturn(List.of(role(AccountRole.ADMIN)));
+        UserView created = service.create(actor, new CreateUserRequest(" Second_Admin ", "ONE@example.org",
+                List.of(AccountRole.ADMIN)));
+        assertEquals("second_admin", created.username());
         assertEquals("one@example.org", created.email());
         assertFalse(created.emailVerified());
         assertTrue(created.passwordSetupRequired());
         String serialized = new ObjectMapper().findAndRegisterModules().writeValueAsString(created);
         assertFalse(serialized.contains("private-hash"));
         assertFalse(serialized.contains("securityVersion"));
-        verify(roles).insertUserRole(3, role(AccountRole.RESEARCHER).getId());
+        verify(roles).insertUserRole(3, role(AccountRole.ADMIN).getId());
         verify(transactions).commit(any());
     }
 
     @Test void duplicateAccountRollsBackWithoutRoleAssignment() {
         when(accounts.findByEmail("target@example.org")).thenReturn(target);
         assertThrows(AccountConflictException.class, () -> service.create(actor,
-                new CreateUserRequest("new_user", "target@example.org", List.of(AccountRole.HR))));
+                new CreateUserRequest("new_user", "target@example.org", List.of(AccountRole.CANDIDATE))));
         verify(accounts, never()).insert(any());
         verify(transactions).rollback(any());
     }
@@ -114,7 +114,7 @@ class AdminAccountServiceTest {
         assertThrows(IdentityManagementException.class, () -> service.status(actor, target.getPublicId(),
                 new StatusRequest(AccountStatus.DISABLED, 1L)));
         assertThrows(IdentityManagementException.class, () -> service.assignRoles(actor, target.getPublicId(),
-                new RolesRequest(List.of(AccountRole.HR), 1L)));
+                new RolesRequest(List.of(AccountRole.CANDIDATE), 1L)));
         assertThrows(IdentityManagementException.class, () -> service.update(actor, target.getPublicId(),
                 new UpdateUserRequest("new@example.org", 1L)));
         verify(db, never()).touchRoles(anyLong(), anyLong());
@@ -134,19 +134,19 @@ class AdminAccountServiceTest {
     }
 
     @Test void roleReplacementBumpsVersionAndReplacesWholeSet() {
-        service.assignRoles(actor, target.getPublicId(), new RolesRequest(List.of(AccountRole.HR), 1L));
+        service.assignRoles(actor, target.getPublicId(), new RolesRequest(List.of(AccountRole.ADMIN), 1L));
         var order = inOrder(db, roles);
         order.verify(db).touchRoles(2, 1);
         order.verify(db).deleteUserRoles(2);
-        order.verify(roles).insertUserRole(2, role(AccountRole.HR).getId());
+        order.verify(roles).insertUserRole(2, role(AccountRole.ADMIN).getId());
     }
 
     @Test void unknownOrCrossRolePermissionsAreRejected() {
         when(db.permissions()).thenReturn(List.of(new IdentityAdminMapper.PermissionRow(1,
-                "simrecrut:resume:list", "Read resumes", "Own resumes.")));
-        assertThrows(IllegalArgumentException.class, () -> service.savePermissions(actor, AccountRole.HR,
-                new PermissionsRequest(List.of("simrecrut:resume:list"), 1L)));
-        assertThrows(IllegalArgumentException.class, () -> service.savePermissions(actor, AccountRole.HR,
+                "simrecrut:user:list", "Read accounts", "All accounts.")));
+        assertThrows(IllegalArgumentException.class, () -> service.savePermissions(actor, AccountRole.CANDIDATE,
+                new PermissionsRequest(List.of("simrecrut:user:list"), 1L)));
+        assertThrows(IllegalArgumentException.class, () -> service.savePermissions(actor, AccountRole.CANDIDATE,
                 new PermissionsRequest(List.of("*:*:*"), 1L)));
         verify(db, never()).deleteRolePermissions(anyLong());
     }
@@ -160,19 +160,19 @@ class AdminAccountServiceTest {
 
     @Test void permissionChangeInvalidatesAffectedAccountsAndChecksRevision() {
         when(db.permissions()).thenReturn(List.of(new IdentityAdminMapper.PermissionRow(5,
-                "simrecrut:job:list", "Read jobs", "Managed jobs.")));
+                "simrecrut:case:list", "Read cases", "Own cases.")));
         when(db.rolePermissions(anyLong())).thenReturn(List.of());
-        RolePermissionsView updated = service.savePermissions(actor, AccountRole.HR,
-                new PermissionsRequest(List.of("simrecrut:job:list"), 1L));
+        RolePermissionsView updated = service.savePermissions(actor, AccountRole.CANDIDATE,
+                new PermissionsRequest(List.of("simrecrut:case:list"), 1L));
         assertEquals(2, updated.revision());
-        verify(db).invalidateRoleSessions(role(AccountRole.HR).getId());
-        assertThrows(IdentityManagementException.class, () -> service.savePermissions(actor, AccountRole.HR,
+        verify(db).invalidateRoleSessions(role(AccountRole.CANDIDATE).getId());
+        assertThrows(IdentityManagementException.class, () -> service.savePermissions(actor, AccountRole.CANDIDATE,
                 new PermissionsRequest(List.of(), 99L)));
     }
 
     @Test void duplicateRolesAndInvalidPaginationAreRejected() {
         assertThrows(IllegalArgumentException.class, () -> service.assignRoles(actor, target.getPublicId(),
-                new RolesRequest(List.of(AccountRole.HR, AccountRole.HR), 1L)));
+                new RolesRequest(List.of(AccountRole.CANDIDATE, AccountRole.CANDIDATE), 1L)));
         assertThrows(IllegalArgumentException.class, () -> service.list(0, 20, "", null, null));
         assertThrows(IllegalArgumentException.class, () -> service.list(1, 101, "", null, null));
     }

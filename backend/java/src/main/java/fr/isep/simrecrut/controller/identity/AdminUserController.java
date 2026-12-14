@@ -6,13 +6,11 @@ import fr.isep.simrecrut.entity.identity.*;
 import fr.isep.simrecrut.security.currentuser.AccountPrincipal;
 import fr.isep.simrecrut.service.identity.AdminAccountService;
 import jakarta.validation.Valid;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@Profile("!resume-workspace")
 @RequestMapping("/api/v1/admin/users")
 public class AdminUserController {
     private final AdminAccountService service;

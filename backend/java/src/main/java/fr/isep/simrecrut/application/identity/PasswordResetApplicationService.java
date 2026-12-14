@@ -13,14 +13,12 @@ import java.security.*;
 import java.util.*;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-@Profile("!resume-workspace")
 public class PasswordResetApplicationService {
     private final PasswordResetCodes codes;
     private final PasswordResetMail mail;

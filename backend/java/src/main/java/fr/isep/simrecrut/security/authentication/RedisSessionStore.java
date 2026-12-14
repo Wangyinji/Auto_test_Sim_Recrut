@@ -6,14 +6,12 @@ import fr.isep.simrecrut.service.identity.AuthenticationFlowException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 
 @Service
-@Profile("!resume-workspace")
 public class RedisSessionStore {
 
     private static final String PREFIX = "simrecrut:session:";

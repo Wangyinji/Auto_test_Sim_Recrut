@@ -3,7 +3,6 @@ package fr.isep.simrecrut.controller.job;
 import fr.isep.simrecrut.dto.identity.RegistrationDtos.ApiResponse;
 import fr.isep.simrecrut.service.job.JobException;
 import java.util.*;
-import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.*;
@@ -14,8 +13,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-@Profile("!resume-workspace")
-@RestControllerAdvice(assignableTypes = {HrJobController.class, CandidateJobController.class})
+@RestControllerAdvice(assignableTypes = {AdminJobController.class, CandidateJobController.class})
 public class JobExceptionHandler {
     @ExceptionHandler(JobException.class)
     public ResponseEntity<ApiResponse<Map<String, Object>>> workflow(JobException error) {

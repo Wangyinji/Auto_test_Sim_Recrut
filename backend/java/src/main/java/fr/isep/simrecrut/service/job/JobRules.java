@@ -11,11 +11,9 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("!resume-workspace")
 public class JobRules {
     private final ObjectMapper json;
     private final Path root;
@@ -134,7 +132,6 @@ public class JobRules {
                 issue(errors, field + ".payload", "UNRESOLVED_PAYLOAD", "Complete the structured requirement using frozen rule codes.");
             }
         }
-        if ("RUNNING".equals(row.extractionStatus)) issue(errors, "extractionStatus", "RUNNING", "Wait for extraction.");
         return new Validation(errors.isEmpty(), List.copyOf(errors), requirements.stream().anyMatch(r -> !r.publicVisible())
                 ? List.of("Hidden requirements are omitted from Candidate responses.") : List.of());
     }

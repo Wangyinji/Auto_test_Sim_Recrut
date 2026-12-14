@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="fr.isep.simrecrut.mapper.job.JobMapper">
     <sql id="columns">
-        v.*, j.public_id AS job_public_id, j.owner_user_id,
+        v.*, j.public_id AS job_public_id,
         v.title_snapshot AS title, r.version_code AS matching_rule_version,
         r.status AS rule_status, r.config_path, r.config_sha256
     </sql>
@@ -14,7 +14,7 @@
         SELECT id FROM sim_user WHERE id = #{userId} AND status = 'ACTIVE' FOR UPDATE
     </select>
     <select id="lockJob" resultType="long">
-        SELECT id FROM sim_job WHERE public_id = #{publicId} AND owner_user_id = #{owner}
+        SELECT id FROM sim_job WHERE public_id = #{publicId}
         AND status != 'ARCHIVED' FOR UPDATE
     </select>
     <select id="receipt" resultType="map">
@@ -31,8 +31,8 @@
         FROM sim_matching_rule_version WHERE version_code = #{code}
     </select>
     <insert id="insertJob" useGeneratedKeys="true" keyProperty="jobId">
-        INSERT INTO sim_job (owner_user_id, public_id, source_type, title, status)
-        VALUES (#{ownerUserId}, #{jobPublicId}, 'HR_CREATED', #{title}, 'DRAFT')
+        INSERT INTO sim_job (public_id, title, status)
+        VALUES (#{jobPublicId}, #{title}, 'DRAFT')
     </insert>
     <insert id="insertVersion" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO sim_job_version (job_id, matching_rule_version_id, created_by, public_id,
@@ -65,8 +65,8 @@
     </select>
     <sql id="listFilter">
         <choose>
-            <when test="owner != null">
-                j.owner_user_id = #{owner} AND j.status != 'ARCHIVED'
+            <when test="managed">
+                j.status != 'ARCHIVED'
                 AND v.version_no = (SELECT MAX(x.version_no) FROM sim_job_version x WHERE x.job_id = j.id)
             </when>
             <otherwise>
@@ -93,9 +93,7 @@
         weight_skills = #{weightSkills}, weight_experience = #{weightExperience},
         weight_education = #{weightEducation}, weight_languages = #{weightLanguages},
         weight_projects = #{weightProjects}, status = #{status}, published_by = #{publishedBy},
-        published_at = #{publishedAt}, extraction_status = #{extractionStatus},
-        extraction_token = #{extractionToken}, extraction_error = #{extractionError},
-        extraction_started_at = #{extractionStartedAt}, revision_no = revision_no + 1
+        published_at = #{publishedAt}, revision_no = revision_no + 1
         WHERE id = #{id} AND revision_no = #{revisionNo} AND status = 'DRAFT'
     </update>
     <update id="updateJob">

@@ -2,9 +2,7 @@ package fr.isep.simrecrut.config.properties;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.context.annotation.Profile;
 
-@Profile("!resume-workspace")
 @ConfigurationProperties(prefix = "simrecrut.authentication")
 public record AuthenticationProperties(
         Duration tokenTtl,

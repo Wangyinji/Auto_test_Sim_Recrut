@@ -5,16 +5,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import fr.isep.simrecrut.gateway.resume.ResumeGateway;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("!resume-workspace")
 public class LocalResumeGateway implements ResumeGateway {
 
     private static final List<String> PUBLIC_FIELDS = List.of(
             "id", "filename", "display_name", "extension", "bytes", "pages", "status", "confirmed", "revision",
-            "cloud_revision", "created_at", "updated_at", "error", "temporary_original", "expires_at",
+            "created_at", "updated_at", "error", "temporary_original", "expires_at",
             "confirmed_at", "originalAvailable", "reference_month");
 
     private final UserResumeServices users;
@@ -62,15 +60,9 @@ public class LocalResumeGateway implements ResumeGateway {
                     case IMPORT -> current.importFile(body);
                     case CLEAN -> current.clean(resumeId, body);
                     case SAVE, CONFIRM -> current.save(resumeId, body);
-                    case UPLOAD -> current.upload(resumeId);
-                    case CLEANUP -> current.cleanupOriginal(resumeId);
                     case DELETE -> current.delete(resumeId);
                     case RENAME -> current.rename(resumeId, body);
                 });
-        JsonNode response = Facts.JSON.valueToTree(result);
-        if (response.isObject()) {
-            ((ObjectNode) response).remove("table");
-        }
-        return response;
+        return Facts.JSON.valueToTree(result);
     }
 }

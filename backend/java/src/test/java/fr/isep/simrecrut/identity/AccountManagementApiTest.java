@@ -60,7 +60,7 @@ class AccountManagementApiTest {
 
     @Test void accountPermissionDoesNotBypassAdminRole() throws Exception {
         mvc.perform(get("/api/v1/admin/users").with(jwt().authorities(
-                new SimpleGrantedAuthority("ROLE_HR"), new SimpleGrantedAuthority("simrecrut:user:list"))))
+                new SimpleGrantedAuthority("ROLE_CANDIDATE"), new SimpleGrantedAuthority("simrecrut:user:list"))))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(db);
     }
@@ -95,7 +95,7 @@ class AccountManagementApiTest {
         var admin = jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"),
                 new SimpleGrantedAuthority("simrecrut:user:create"));
         mvc.perform(post("/api/v1/admin/users").with(admin).contentType("application/json")
-                .content("{\"username\":\"new_user\",\"email\":\"one@example.org\",\"roles\":[\"HR\"],\"password\":\"secret\"}"))
+                .content("{\"username\":\"new_user\",\"email\":\"one@example.org\",\"roles\":[\"CANDIDATE\"],\"password\":\"secret\"}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/v1/admin/users").with(admin).contentType("application/json")
                 .content("{\"username\":\"new_user\",\"email\":\"one@example.org\",\"roles\":[\"REVIEWER\"]}"))

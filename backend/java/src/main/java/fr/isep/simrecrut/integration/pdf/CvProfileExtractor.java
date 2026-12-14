@@ -103,7 +103,7 @@ public final class CvProfileExtractor {
     }
 
     /** Extract from PDF pages; the photo is read from embedded images on the first two pages. */
-    public ObjectNode extract(List<LocalResumeCleaner.PdfPage> pages, byte[] pdf) {
+    public ObjectNode extract(List<CvPdfReader.PdfPage> pages, byte[] pdf) {
         List<Line> lines = new ArrayList<>();
         for (var page : pages) for (String raw : page.text().split("\\R")) lines.add(new Line(page.number(), raw));
         List<Line> sectionLines = lines;
