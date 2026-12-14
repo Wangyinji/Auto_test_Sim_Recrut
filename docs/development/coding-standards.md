@@ -29,7 +29,7 @@ are listed below.
   from the authenticated principal, never an editable request field.
 - Use MyBatis mapper interfaces with their SQL mappings. Do not write mapper implementations or
   add repository wrappers that only forward calls.
-- Keep transactions short. OCR, extraction, and model HTTP calls must run outside database
+- Keep transactions short. OCR and extraction must run outside database
   transactions. Preserve task lease checks, version checks, and privacy checks when saving results.
 - Add an interface when it defines a core business or external-system boundary. Simple helpers and
   queries can be concrete classes. Do not create forwarding classes just to fill a layer.
@@ -46,7 +46,7 @@ Useful subjects in this project include:
 - Why a guarded update rejects an expired task lease.
 - Why confirmation must commit before temporary CV files are removed.
 - Why network calls happen outside a transaction.
-- Why feature order, decimal rounding, or an unknown-category encoding must match a shared contract.
+- Why decimal rounding must match the frozen rule.
 - Why a role-specific response omits a field.
 
 Place the explanation beside the relevant code and link to a contract or architecture decision when
@@ -85,8 +85,7 @@ sparingly used inline comments.
 Following [PEP 257](https://peps.python.org/pep-0257/), public modules, classes, and exported functions
 need docstrings. Start with a short action-oriented summary. Use triple double quotes; separate a
 multiline summary from details with a blank line. Explain arguments, returns, raised errors, and
-side effects when relevant instead of repeating the signature. For ML functions, document array
-shape, feature order, numeric type, version expectations, and accepted value ranges.
+side effects when relevant instead of repeating the signature.
 
 Private helpers need documentation when their contract is not apparent. Do not add a docstring to
 every constant or an empty placeholder package solely to increase documentation coverage.
@@ -111,7 +110,7 @@ must exist and explain the missing behavior. Avoid owner-only reminders or vague
 [Google Java TODO convention](https://google.github.io/styleguide/javaguide.html#s4.8.6.2-todo-comments).
 Do not file external issues merely to decorate an unfinished skeleton.
 
-Keep credentials, CV content, personal data, and internal model payloads out of examples and logs.
+Keep credentials, CV content, personal data, and private identifiers out of examples and logs.
 Use correlation identifiers and actionable English messages for diagnostics.
 
 Reviewers check language, useful comments, layer boundaries, and compatibility as part of each

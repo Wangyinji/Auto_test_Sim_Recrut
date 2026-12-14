@@ -2,15 +2,19 @@
 $ErrorActionPreference = 'Stop'
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $logs = Join-Path $repository 'runtime/local-logs'
-foreach ($name in @('backend', 'frontend', 'inference', 'redis', 'mysql')) {
+foreach ($name in @('backend', 'frontend', 'compose')) {
     $record = Join-Path $logs "service-$name.json"
     if (-not (Test-Path -LiteralPath $record)) { continue }
     $saved = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
-    if ($saved.containerId) {
-        & docker stop $saved.containerId | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "Could not stop the recorded $name container; its record has been kept." }
+    if ($saved.compose) {
+        # "stop" keeps the containers and the database volume.
+        $ErrorActionPreference = 'Continue'
+        & docker compose --env-file (Join-Path $repository '.env') -f (Join-Path $repository 'deploy/compose.yaml') stop
+        $stopExitCode = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        if ($stopExitCode -ne 0) { throw 'Could not stop the recorded containers; their record has been kept.' }
         Remove-Item -LiteralPath $record
-        Write-Host "Stopped $name container."
+        Write-Host 'Stopped MySQL, Redis and Mailpit.'
         continue
     }
     $process = Get-Process -Id $saved.processId -ErrorAction SilentlyContinue

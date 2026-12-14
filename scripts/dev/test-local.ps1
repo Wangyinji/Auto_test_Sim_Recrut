@@ -13,29 +13,15 @@ foreach ($language in $languages) {
         throw "Missing local OCR model: $language. Install it in $models."
     }
 }
-# Use the Redis endpoint from the root .env so a Redis started by start-local.ps1 is reused.
+# Use the Redis endpoint from the root .env, normally the container from deploy/compose.yaml.
 $redisHost = if ([string]::IsNullOrWhiteSpace($values['REDIS_HOST'])) { '127.0.0.1' } else { $values['REDIS_HOST'] }
-$redisPort = if ([string]::IsNullOrWhiteSpace($values['REDIS_PORT'])) { 6379 } else { [int]$values['REDIS_PORT'] }
+$redisPort = if ([string]::IsNullOrWhiteSpace($values['REDIS_PORT'])) { 16380 } else { [int]$values['REDIS_PORT'] }
 if ($redisHost -notin @('127.0.0.1', 'localhost', '::1') -or $values['REDIS_PASSWORD']) {
     throw 'These tests require a separate local Redis without a password. Do not use shared service credentials.'
 }
-$listener = Get-NetTCPConnection -LocalPort $redisPort -State Listen -ErrorAction SilentlyContinue
-$ready = Test-LocalRedisReady $redisHost $redisPort
-if (-not $ready -and $listener) { throw "The listener on $redisHost`:$redisPort did not return Redis PONG." }
-if (-not $ready) {
-    $redisDirectory = Join-Path $env:LOCALAPPDATA 'Programs/SimRecrut/redis-local'
-    $redisExecutable = Get-ChildItem -LiteralPath $redisDirectory -Recurse -Filter redis-server.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $redisExecutable) { throw "Start Redis on $redisHost`:$redisPort or install the local Redis runtime first." }
-    $runtime = Join-Path $repository '.local/test-runtime'
-    New-Item -ItemType Directory -Force $runtime | Out-Null
-    # This Redis build cannot read Windows paths, so pass settings as arguments instead of a config file.
-    Start-Process -FilePath $redisExecutable.FullName -ArgumentList @('--bind', $redisHost, '--port', "$redisPort", '--protected-mode', 'yes', '--save', '""', '--appendonly', 'no') -WorkingDirectory $redisExecutable.DirectoryName -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runtime 'redis.log') -RedirectStandardError (Join-Path $runtime 'redis-error.log')
-    for ($attempt = 0; $attempt -lt 30; $attempt++) {
-        if (Test-LocalRedisReady $redisHost $redisPort) { $ready = $true; break }
-        Start-Sleep -Milliseconds 200
-    }
+if (-not (Test-LocalRedisReady $redisHost $redisPort)) {
+    throw "Redis does not answer on $redisHost`:$redisPort. Start it with: docker compose -f deploy/compose.yaml up -d --wait"
 }
-if (-not $ready) { throw "The local Redis test endpoint $redisHost`:$redisPort did not respond to PING." }
 $environmentBefore = @{}
 foreach ($key in @('SIMRECRUT_TEST_REDIS', 'REDIS_HOST', 'REDIS_PORT', 'TESSDATA_PATH', 'TESSERACT_EXECUTABLE')) {
     $environmentBefore[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')

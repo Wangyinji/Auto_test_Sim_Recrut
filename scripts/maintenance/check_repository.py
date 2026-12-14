@@ -19,14 +19,7 @@ BINARY_SUFFIXES = {
     ".bin", ".docx", ".gif", ".ico", ".jar", ".jpeg", ".jpg", ".npz",
     ".onnx", ".pdf", ".png", ".pt", ".pth", ".safetensors", ".webp", ".zip",
 }
-MARKDOWN_EXCEPTIONS = {"README.md", "offline-ml/datasets/raw/data-sources.md"}
-# User-facing integration reports are intentionally written in Chinese.
-CHINESE_REPORTS = {
-    "docs/demo-guide-zh.md",
-    "docs/development/page-api-integration.md",
-    "docs/development/page-buttons-business-test.md",
-    "docs/testing/final-project-test-notes-zh.md",
-}
+MARKDOWN_EXCEPTIONS = {"README.md"}
 FRONTEND_MESSAGES = "frontend/src/i18n/messages.json"
 CHINESE_API_MESSAGES = "backend/java/src/main/resources/i18n/messages_zh.properties"
 
@@ -56,7 +49,7 @@ def language_errors(label: str, text: str) -> list[str]:
         return errors
     errors = []
     for number, line in enumerate(text.splitlines(), 1):
-        if not HAN.search(line) or label in CHINESE_REPORTS:
+        if not HAN.search(line):
             continue
         if label == CHINESE_API_MESSAGES and "=" in line and not line.lstrip().startswith(("#", "!")):
             key = line.split("=", 1)[0]

@@ -27,24 +27,11 @@
 # pnpm-lock.yaml is the frontend's canonical dependency lockfile.
 /frontend/package-lock.json
 
-# Restricted live files and local research output.
+# Files of live cases.
 /runtime/cases/*
 !/runtime/cases/.gitkeep
-/offline-ml/datasets/**
-!/offline-ml/datasets/**/
-!/offline-ml/datasets/**/.gitkeep
-!/offline-ml/datasets/raw/data-sources.md
-/offline-ml/runs/*
-!/offline-ml/runs/.gitkeep
-/offline-ml/runtime/
-/offline-ml/reports/validation/*
-!/offline-ml/reports/validation/.gitkeep
-/offline-ml/reports/final-test/*
-!/offline-ml/reports/final-test/.gitkeep
-/model_artifacts/neutral/*
-!/model_artifacts/neutral/.gitkeep
-/model_artifacts/biased/*
-!/model_artifacts/biased/.gitkeep
+/model_artifacts/*
+!/model_artifacts/rules/
 
 # Editor and operating-system files.
 .idea/
@@ -53,36 +40,10 @@
 Thumbs.db
 Desktop.ini
 
-/runtime/resume-workspace/
-
-# Private local credentials, service output and user-scoped resume indexes.
+# Service output, uploaded CVs and local OCR models.
 /runtime/local-logs/
 /runtime/resumes/
-/runtime/ruoyi-files/
-
-
-# Local OCR models are installed separately.
 /runtime/ocr/
-
-# Model weights remain local even when exported outside model_artifacts.
-*.h5
-*.hdf5
-*.keras
-*.onnx
-*.pt
-*.pth
-*.safetensors
-*.tflite
-*.ckpt
-*.ckpt.*
-saved_model.pb
-saved_model.pbtxt
 
 /tmp/
 /out/
-
-/runtime/model-inputs/
-/runtime/resumes-local-rehearsal/
-/runtime/cases-local-rehearsal/
-/runtime/model-inputs-local-rehearsal/
-/runtime/certs/aiven-trust.jks

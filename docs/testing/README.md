@@ -1,12 +1,12 @@
-# ISEP II.3525 – Tests & Tests Automation: final project
+# ISEP II.3525 - Tests and Tests Automation: final project
 
-This repository holds the automated testing campaign for **SimRecrut**, our team's recruitment assessment application.
+The application under test is the team's own application, SimRecrut. Its source was imported from
+<https://github.com/YueFanLiu/simrecrut-2026> (`develop`) and then reduced to the nine features in
+[Features and rules](features.md). This repository is now maintained separately and takes no further
+updates from the original one.
 
-- Application source: https://github.com/YueFanLiu/simrecrut-2026, `develop` branch, imported at commit `88dc0ec` (2026-11-26).
-- The application code is kept as imported. Tests that already existed in the application before this course are part of the baseline.
-- Everything produced for this course (test plan, new automated tests, BDD scenarios, TDD work, CI/CD pipeline and reports) is added in separate commits and is listed in this file as the project progresses.
-
-## Course deliverables
+Unit and integration tests that came with the application belong to the baseline. Work produced for
+the course is added in separate commits and listed here.
 
 | Deliverable | Location |
 | --- | --- |

@@ -14,7 +14,7 @@ checker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checker)
 
 
-class ResearchFilesTest(unittest.TestCase):
+class PrivateFilesTest(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -25,48 +25,30 @@ class ResearchFilesTest(unittest.TestCase):
         layout.write_text(json.dumps({"directories": []}) + "\n", encoding="utf-8", newline="\n")
         gitignore = Path(__file__).resolve().parents[2] / ".gitignore"
         (self.repository / ".gitignore").write_bytes(gitignore.read_bytes())
-        guide = self.repository / "docs/research/dataset-preparation.md"
+        guide = self.repository / "docs/testing/guide.md"
         guide.parent.mkdir(parents=True)
-        guide.write_text("# Dataset preparation\n", encoding="utf-8", newline="\n")
+        guide.write_text("# Guide\n", encoding="utf-8", newline="\n")
 
-    def test_nested_payloads_and_local_notes_are_ignored(self):
-        directory = self.repository / "offline-ml/datasets/raw/example/nested"
-        directory.mkdir(parents=True)
-        (directory / "records.jsonl").write_bytes(b"\xff private data")
-        clean = self.repository / "offline-ml/datasets/clean/run"
-        clean.mkdir(parents=True)
-        (clean / "records.parquet").write_bytes(b"\xff private data")
-        note = directory / "data-notes.md"
-        note.write_text(
-            "# Local files\n\nSee [the guide](../../../../../docs/research/dataset-preparation.md).\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+    def test_uploaded_files_and_local_configuration_are_ignored(self):
+        for name in ["runtime/cases/CASE/original.pdf", "runtime/resumes/user/cv.json", ".env",
+                     "model_artifacts/biased/model.keras"]:
+            private = self.repository / name
+            private.parent.mkdir(parents=True, exist_ok=True)
+            private.write_bytes(b"\xff private data")
         errors, _ = checker.check(self.repository)
         self.assertEqual([], errors)
-        visible = checker.repository_files(self.repository)
-        self.assertNotIn(note.relative_to(self.repository), visible)
-        self.assertFalse(any(path.suffix in {".jsonl", ".parquet"} for path in visible))
+        visible = {path.as_posix() for path in checker.repository_files(self.repository)}
+        self.assertEqual({".github/project-layout.json", ".gitignore", "docs/testing/guide.md"}, visible)
 
-    def test_force_added_dataset_note_is_not_project_documentation(self):
-        note = self.repository / "offline-ml/datasets/clean/data-notes.md"
+    def test_module_documents_belong_under_docs(self):
+        note = self.repository / "backend/README.md"
         note.parent.mkdir(parents=True)
-        note.write_text("# Local notes\n", encoding="utf-8", newline="\n")
-        subprocess.run(["git", "add", "--force", str(note)], cwd=self.repository, check=True)
-        errors, _ = checker.check(self.repository)
-        self.assertTrue(any("move project documentation under docs/" in error for error in errors))
-
-    def test_exception_does_not_allow_other_module_documents(self):
-        directory = self.repository / "offline-ml/datasets/raw/example"
-        directory.mkdir(parents=True)
-        note = directory / "README.md"
         note.write_text("# Local guide\n", encoding="utf-8", newline="\n")
-        subprocess.run(["git", "add", "--force", str(note)], cwd=self.repository, check=True)
         errors, _ = checker.check(self.repository)
         self.assertTrue(any("move project documentation under docs/" in error for error in errors))
 
     def test_authored_document_language_and_links_are_checked(self):
-        note = self.repository / "docs/research/dataset-preparation.md"
+        note = self.repository / "docs/testing/guide.md"
         note.write_text("# \u4e2d\u6587\n\n[Guide](missing.md)\n", encoding="utf-8", newline="\n")
         errors, _ = checker.check(self.repository)
         self.assertTrue(any("Han characters" in error for error in errors))
@@ -91,12 +73,6 @@ class TranslationPolicyTest(unittest.TestCase):
                 self.assertTrue(checker.language_errors(
                     checker.FRONTEND_MESSAGES, json.dumps({"Hello": translations})
                 ))
-
-    def test_chinese_reports_are_limited_to_explicit_paths(self):
-        for path in ["docs/demo-guide-zh.md", "docs/testing/final-project-test-notes-zh.md"]:
-            self.assertEqual([], checker.language_errors(path, "\u4f60\u597d"))
-        for path in ["docs/testing/other-zh.md", "frontend/src/example.js"]:
-            self.assertTrue(checker.language_errors(path, "\u4f60\u597d"))
 
     def test_chinese_is_allowed_only_in_zh_translation_values(self):
         good = '{"Hello":{"zh":"\\u4f60\\u597d","fr":"Bonjour"}}'
@@ -128,9 +104,6 @@ class TranslationPolicyTest(unittest.TestCase):
     def test_source_and_unknown_catalogue_paths_remain_checked(self):
         for path in ["frontend/src/example.js", "frontend/src/i18n/other.json", "docs/example.md"]:
             self.assertTrue(checker.language_errors(path, "\u4f60\u597d"))
-        self.assertEqual(
-            [], checker.language_errors("docs/development/page-api-integration.md", "\u4f60\u597d")
-        )
 
 
 if __name__ == "__main__":
